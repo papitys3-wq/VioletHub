@@ -152,10 +152,56 @@ active.TextYAlignment=Enum.TextYAlignment.Top
 active.TextColor3=rgb(195,160,255)
 local alerts=box("Frame",gui,0,0,300,250)
 alerts.Position=UDim2.new(1,-310,1,-265)
-make("UIListLayout",alerts,{VerticalAlignment=Enum.VerticalAlignment.Bottom,Padding=UDim.new(0,5)})
+local toastStack=box("Frame",alerts,0,28,300,222)
+toastStack.ClipsDescendants=true
+make("UIListLayout",toastStack,{VerticalAlignment=Enum.VerticalAlignment.Bottom,Padding=UDim.new(0,5)})
+local alertsHandle=box("TextLabel",alerts,0,0,300,26,"Уведомления · перетащи",side)
+options.targetHud=true
+local targetCard=box("Frame",gui,0,0,260,76,nil,side)
+targetCard.Position=UDim2.new(.5,-130,.5,90)
+targetCard.Visible=false
+make("UIStroke",targetCard,{Color=purple,Transparency=.45})
+local portrait=box("ImageLabel",targetCard,9,10,56,56,nil,panel)
+local targetName=box("TextLabel",targetCard,75,7,172,23,"")
+targetName.TextXAlignment=Enum.TextXAlignment.Left
+targetName.TextTruncate=Enum.TextTruncate.AtEnd
+local targetHealth=box("TextLabel",targetCard,75,31,172,18,"")
+targetHealth.TextXAlignment=Enum.TextXAlignment.Left
+local healthTrack=box("Frame",targetCard,75,56,172,8,nil,panel)
+local healthFill=box("Frame",healthTrack,0,0,172,8,nil,rgb(85,230,160))
+
+local hudDrag
+local function makeMovable(handle,widget)
+    handle.Active=true
+    handle.InputBegan:Connect(function(input)
+        if not main.Visible or hudDrag then return end
+        local kind=input.UserInputType
+        if kind~=Enum.UserInputType.MouseButton1 and kind~=Enum.UserInputType.Touch then return end
+        hudDrag={input=input,widget=widget,start=input.Position,position=widget.Position}
+    end)
+end
+makeMovable(mark,mark)
+makeMovable(active,active)
+makeMovable(alertsHandle,alerts)
+makeMovable(targetCard,targetCard)
+Input.InputChanged:Connect(function(input)
+    local drag=hudDrag
+    if not drag or not main.Visible then return end
+    if input~=drag.input and not (drag.input.UserInputType==Enum.UserInputType.MouseButton1
+        and input.UserInputType==Enum.UserInputType.MouseMovement) then return end
+    local delta=input.Position-drag.start
+    local start,viewport,size=drag.position,gui.AbsoluteSize,drag.widget.AbsoluteSize
+    local x=math.clamp(start.X.Scale*viewport.X+start.X.Offset+delta.X,0,math.max(0,viewport.X-size.X))
+    local y=math.clamp(start.Y.Scale*viewport.Y+start.Y.Offset+delta.Y,0,math.max(0,viewport.Y-size.Y))
+    drag.widget.Position=px(x,y)
+end)
+Input.InputEnded:Connect(function(input)
+    if hudDrag and input==hudDrag.input then hudDrag=nil end
+end)
+Input.WindowFocusReleased:Connect(function() hudDrag=nil end)
 local function notify(msg,force)
     if not options.notes and not force then return end
-    local toast=box("TextLabel",alerts,0,0,300,40,msg,panel)
+    local toast=box("TextLabel",toastStack,0,0,300,40,msg,panel)
     task.delay(2.5,function() toast:Destroy() end)
 end
 local frames,last=0,os.clock()
@@ -172,16 +218,21 @@ end)
 local function refreshHud()
     mark.Visible=options.mark
     active.Visible=options.list
+    alertsHandle.Visible=main.Visible and options.notes
     local lines={}
     for _,k in ipairs({"aim","esp","glow"}) do
         if options[k] then table.insert(lines,names[k]..(binds[k] and " ["..binds[k].Name.."]" or "")) end
     end
-    active.Text=table.concat(lines,"\n")
+    active.Text=#lines==0 and main.Visible and "Активные функции · перетащи" or table.concat(lines,"\n")
     for k,b in pairs(buttons) do
         b.Text=k==binding and "[...]" or (binds[k] and "["..binds[k].Name.."]" or "[NONE]")
     end
 end
-main:GetPropertyChangedSignal("Visible"):Connect(function() binding=nil refreshHud() end)
+main:GetPropertyChangedSignal("Visible"):Connect(function()
+    binding=nil
+    hudDrag=nil
+    refreshHud()
+end)
 local function switch(page,y,key,label)
     local b
     names[key]=label
@@ -205,7 +256,8 @@ end
 switch(pages.HUD,0,"mark","Watermark")
 switch(pages.HUD,48,"notes","Уведомления")
 switch(pages.HUD,96,"list","Активные функции")
-box("TextLabel",pages.HUD,0,150,380,70,"Нажми [NONE] и выбери клавишу. Esc или Backspace очищает назначение.")
+switch(pages.HUD,144,"targetHud","Target HUD")
+box("TextLabel",pages.HUD,0,190,380,66,"Перетаскивай HUD при открытом меню.\nEsc сбрасывает выбранный бинд.")
 local combat=pages.Combat
 local aimButton=switch(combat,0,"aim","Автонаводка")
 box("TextLabel",combat,0,45,380,34,"ПКМ на кнопке — настройки. В игре удерживай ПКМ.")
@@ -373,6 +425,25 @@ local function visible(root,head)
     return not hit or hit.Instance:IsDescendantOf(head.Parent)
 end
 local locked, lastMode
+local displayedUserId
+Run:BindToRenderStep("VioletTargetHud",Enum.RenderPriority.Last.Value+2,function()
+    local selected=main.Visible and me or locked
+    local character=selected and selected.Character
+    local humanoid=character and character:FindFirstChildOfClass("Humanoid")
+    targetCard.Visible=options.targetHud and (main.Visible or (humanoid~=nil and humanoid.Health>0))
+    if not targetCard.Visible or not selected then return end
+    if displayedUserId~=selected.UserId then
+        displayedUserId=selected.UserId
+        portrait.Image="rbxthumb://type=AvatarHeadShot&id="..selected.UserId.."&w=150&h=150"
+    end
+    local max=humanoid and humanoid.MaxHealth or 100
+    local hp=humanoid and humanoid.Health or (main.Visible and 100 or 0)
+    local ratio=math.clamp(hp/math.max(max,1),0,1)
+    targetName.Text=(main.Visible and "Пример · " or "@")..selected.Name
+    targetHealth.Text=string.format("%d / %d HP",math.ceil(hp),math.ceil(max))
+    healthFill.Size=UDim2.new(ratio,0,1,0)
+    healthFill.BackgroundColor3=red:Lerp(rgb(85,230,160),ratio)
+end)
 local oldMode,oldIcon
 close.Modal=true
 local function cursor()
