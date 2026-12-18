@@ -7,6 +7,7 @@ local me = Players.LocalPlayer
 local friends, tabs, pages = {}, {}, {}
 local options = {aim=false, glow=false, esp=false}
 local aimMode, fovRadius = "Normal", 120
+local aimRange = 30
 local rgb, px = Color3.fromRGB, UDim2.fromOffset
 local purple, panel, white = rgb(155,95,255), rgb(29,28,43), rgb(242,240,255)
 local muted,side,red=rgb(150,145,175),rgb(21,20,32),rgb(255,85,110)
@@ -260,8 +261,8 @@ switch(pages.HUD,144,"targetHud","Target HUD")
 box("TextLabel",pages.HUD,0,190,380,66,"Перетаскивай HUD при открытом меню.\nEsc сбрасывает выбранный бинд.")
 local combat=pages.Combat
 local aimButton=switch(combat,0,"aim","Автонаводка")
-box("TextLabel",combat,0,45,380,34,"ПКМ на кнопке — настройки. В игре удерживай ПКМ.")
-local popup=box("Frame",combat,0,84,380,164,nil,side)
+box("TextLabel",combat,0,45,380,34,"ПКМ на кнопке — настройки удержания, дальности и FOV.")
+local popup=box("Frame",combat,0,84,380,196,nil,side)
 popup.Visible=false
 aimButton.MouseButton2Click:Connect(function() popup.Visible=not popup.Visible end)
 local modeButtons={}
@@ -286,7 +287,21 @@ local function changeRadius(delta)
 end
 button(popup,8,56,55,"−",function() changeRadius(-20) end)
 button(popup,317,56,55,"+",function() changeRadius(20) end)
-box("TextLabel",popup,8,105,364,42,"FOV захватывает голову только внутри круга.\nВо всех режимах стены прерывают захват.")
+local rangeText=box("TextLabel",popup,65,101,250,38,"Дальность   30 studs")
+local function adjustRange(delta)
+    aimRange=math.clamp(aimRange+delta,1,30)
+    rangeText.Text="Дальность   "..aimRange.." studs"
+end
+button(popup,8,101,55,"−",function() adjustRange(-1) end)
+button(popup,317,101,55,"+",function() adjustRange(1) end)
+box("TextLabel",popup,8,144,236,38,"Удержание наводки · Esc сбрасывает")
+names.aimHold="Удержание наводки"
+buttons.aimHold=button(popup,244,144,128,"[NONE]",function()
+    binding="aimHold"
+    refreshHud()
+end)
+buttons.aimHold.TextScaled=true
+make("UITextSizeConstraint",buttons.aimHold,{MaxTextSize=13})
 updateAimSettings()
 local circle=make("Frame",gui,{
     AnchorPoint=Vector2.new(.5,.5), BackgroundTransparency=1, Visible=false
@@ -462,12 +477,17 @@ local function cursor()
 end
 main:GetPropertyChangedSignal("Visible"):Connect(cursor)
 cursor()
-Input.InputEnded:Connect(function(i)
-    if i.UserInputType==Enum.UserInputType.MouseButton2 then locked=nil end
-end)
 Input.WindowFocusReleased:Connect(function() locked=nil end)
+local mouseButtons={
+    [Enum.UserInputType.MouseButton1]=true,
+    [Enum.UserInputType.MouseButton2]=true,
+    [Enum.UserInputType.MouseButton3]=true
+}
 local function aiming()
-    return options.aim and Input:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+    local bind=binds.aimHold
+    if not options.aim or not bind then return false end
+    if mouseButtons[bind] then return Input:IsMouseButtonPressed(bind) end
+    return Input:IsKeyDown(bind)
 end
 Run:BindToRenderStep("VioletAim",Enum.RenderPriority.Last.Value+1,function(dt)
     local mode=aimMode
@@ -488,7 +508,7 @@ Run:BindToRenderStep("VioletAim",Enum.RenderPriority.Last.Value+1,function(dt)
     local pos=cam.CFrame.Position
     local eye=me.Character:FindFirstChild("Head") or root
     local function clear(head)
-        if not head or (head.Position-root.Position).Magnitude>300 then return false end
+        if not head or (head.Position-root.Position).Magnitude>aimRange then return false end
         local delta=head.Position-pos
         if delta.Magnitude<.001 or not visible(eye,head) then return false end
         local hit=workspace:Raycast(pos,delta,params)
@@ -521,8 +541,15 @@ Run:BindToRenderStep("VioletAim",Enum.RenderPriority.Last.Value+1,function(dt)
     end
 end)
 Input.InputBegan:Connect(function(i,processed)
-    if binding and i.UserInputType==Enum.UserInputType.Keyboard then
-        local code=i.KeyCode
+    if binding then
+        local code
+        if i.UserInputType==Enum.UserInputType.Keyboard then
+            code=i.KeyCode
+        elseif binding=="aimHold" and mouseButtons[i.UserInputType] then
+            code=i.UserInputType
+        else
+            return
+        end
         if code==Enum.KeyCode.Unknown or code==Enum.KeyCode.RightShift then return end
         if code==Enum.KeyCode.Escape or code==Enum.KeyCode.Backspace then
             binds[binding]=nil
@@ -537,7 +564,9 @@ Input.InputBegan:Connect(function(i,processed)
         return
     end
     if not processed and not Input:GetFocusedTextBox() then
-        for key,b in pairs(binds) do if b==i.KeyCode then actions[key]() return end end
+        for key,b in pairs(binds) do
+            if actions[key] and b==i.KeyCode then actions[key]() return end
+        end
     end
     if i.KeyCode==Enum.KeyCode.RightShift then
         if main.Visible or not Input:GetFocusedTextBox() then toggle() end
