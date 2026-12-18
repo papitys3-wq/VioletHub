@@ -1,0 +1,460 @@
+-- StarterPlayerScripts / LocalScript
+-- by zvp7j2, by 3DFlow79
+local Players = game:GetService("Players")
+local Run = game:GetService("RunService")
+local Input = game:GetService("UserInputService")
+local Storage = game:GetService("ReplicatedStorage")
+local me = Players.LocalPlayer
+local friends, tabs, pages = {}, {}, {}
+local options = {aim=false, shoot=false, glow=false, esp=false}
+local damage = 20
+local rgb, px = Color3.fromRGB, UDim2.fromOffset
+local purple, panel, white = rgb(155,95,255), rgb(29,28,43), rgb(242,240,255)
+local muted,side,red=rgb(150,145,175),rgb(21,20,32),rgb(255,85,110)
+local tweens=game:GetService("TweenService")
+local function animate(obj,props)
+    tweens:Create(obj,TweenInfo.new(.2,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),props):Play()
+end
+
+local function make(class, parent, props)
+    local obj = Instance.new(class)
+    for k,v in pairs(props) do obj[k] = v end
+    obj.Parent = parent
+    return obj
+end
+local gui = make("ScreenGui", me:WaitForChild("PlayerGui"), {
+    Name="VioletHub", ResetOnSpawn=false, DisplayOrder=20
+})
+local function box(class,parent,x,y,w,h,text,color)
+    local obj = make(class,parent,{
+        Position=px(x,y), Size=px(w,h), BorderSizePixel=0,
+        BackgroundColor3=color or panel, BackgroundTransparency=color and 0 or 1
+    })
+    if text then
+        obj.Text, obj.TextColor3, obj.TextSize = text,white,14
+        obj.Font = Enum.Font.GothamMedium
+        obj.TextWrapped = true
+    end
+    if color then make("UICorner",obj,{CornerRadius=UDim.new(0,10)}) end
+    return obj
+end
+local function button(parent,x,y,w,text,fn)
+    local b = box("TextButton",parent,x,y,w,38,text,panel)
+    b.Font=Enum.Font.GothamBold
+    b.Activated:Connect(fn)
+    return b
+end
+local main = box("Frame",gui,0,0,590,370,nil,rgb(15,15,23))
+main.UICorner.CornerRadius=UDim.new(0,16)
+main.ClipsDescendants=true
+main.AnchorPoint = Vector2.new(.5,.5)
+main.Position = UDim2.fromScale(.5,.5)
+main.Active = true
+make("UIStroke",main,{Color=purple,Thickness=1,Transparency=.4})
+local scale = make("UIScale",main,{})
+local function resize()
+    local s = gui.AbsoluteSize
+    scale.Scale = math.clamp(math.min((s.X-24)/590,(s.Y-24)/370),.1,1)
+end
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+resize()
+local function caption(parent,x,y,w,h,text,size,color)
+    local label=box("TextLabel",parent,x,y,w,h,text)
+    label.TextSize=size
+    label.TextColor3=color or white
+    label.TextXAlignment=Enum.TextXAlignment.Left
+    return label
+end
+local sidebar=box("Frame",main,0,0,170,370,nil,side)
+sidebar.UICorner.CornerRadius=UDim.new(0,0)
+caption(sidebar,20,17,150,30,"VIOLET",24,purple).Font=Enum.Font.GothamBlack
+caption(sidebar,21,47,145,20,"H U B   /   V 3 . 0",11,muted)
+box("Frame",sidebar,20,80,130,1,nil,purple).BackgroundTransparency=.65
+caption(sidebar,21,92,130,20,"MENU",11,muted)
+caption(sidebar,20,311,145,20,"by zvp7j2",13,purple)
+caption(sidebar,20,332,145,20,"by 3DFlow79",13,muted)
+local title=caption(main,193,12,340,40,"Combat",23)
+title.Font=Enum.Font.GothamBold
+title.Active=true
+local drag, origin, start
+title.InputBegan:Connect(function(i)
+    if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+        drag,origin,start=i,i.Position,main.AbsolutePosition+main.AbsoluteSize/2
+    end
+end)
+Input.InputChanged:Connect(function(i)
+    if drag and (i==drag or (drag.UserInputType==Enum.UserInputType.MouseButton1 and i.UserInputType==Enum.UserInputType.MouseMovement)) then
+        local delta=i.Position-origin
+        local half=main.AbsoluteSize/2
+        local limit=gui.AbsoluteSize-half
+        main.Position=px(math.clamp(start.X+delta.X,half.X,math.max(half.X,limit.X)),
+            math.clamp(start.Y+delta.Y,half.Y,math.max(half.Y,limit.Y)))
+    end
+end)
+Input.InputEnded:Connect(function(i) if i==drag then drag=nil end end)
+local open
+local function toggle()
+    main.Visible=not main.Visible
+    open.Visible=not main.Visible
+    drag=nil
+    if main.Visible then
+        main.Position=UDim2.fromScale(.5,.5)
+        resize()
+        local full=scale.Scale
+        scale.Scale=full*.85
+        animate(scale,{Scale=full})
+    end
+end
+open=button(gui,15,0,48,"V",toggle)
+open.Position=UDim2.new(0,15,.5,-24)
+open.Size=px(48,48)
+open.Font=Enum.Font.GothamBlack
+open.TextSize=24
+open.BackgroundColor3=purple
+make("UIStroke",open,{Color=white,Transparency=.65,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+open.Visible=false
+local close=button(main,542,16,32,"×",toggle)
+close.Size=px(32,32)
+close.TextSize=23
+close.AutoButtonColor=false
+close.MouseEnter:Connect(function() animate(close,{BackgroundColor3=red}) end)
+close.MouseLeave:Connect(function() animate(close,{BackgroundColor3=panel}) end)
+local function selectTab(name)
+    title.Text=name
+    for key,page in pairs(pages) do
+        page.Visible=key==name
+        animate(tabs[key],{BackgroundColor3=page.Visible and purple or side,
+            TextColor3=page.Visible and white or muted})
+    end
+end
+for i,name in ipairs({"Combat","Visual","Friends","HUD"}) do
+    local page=box("Frame",main,190,65,380,285)
+    pages[name]=page
+    local tab=button(sidebar,14,118+(i-1)*49,142,name,function() selectTab(name) end)
+    tabs[name]=tab
+    tab.Size=px(142,41)
+    tab.AutoButtonColor=false
+    tab.MouseEnter:Connect(function()
+        if not page.Visible then animate(tab,{BackgroundColor3=panel,TextColor3=white}) end
+    end)
+    tab.MouseLeave:Connect(function()
+        if not page.Visible then animate(tab,{BackgroundColor3=side,TextColor3=muted}) end
+    end)
+end
+selectTab("Combat")
+local binds,actions,buttons,names={},{},{},{}
+local binding
+options.mark,options.notes,options.list=true,true,true
+local mark=box("TextLabel",gui,12,10,410,32,"by zvp7j2",side)
+local active=box("TextLabel",gui,0,0,170,115,"")
+active.Position=UDim2.new(1,-180,0,52)
+active.TextXAlignment=Enum.TextXAlignment.Right
+active.TextYAlignment=Enum.TextYAlignment.Top
+active.TextColor3=rgb(195,160,255)
+local alerts=box("Frame",gui,0,0,300,250)
+alerts.Position=UDim2.new(1,-310,1,-265)
+make("UIListLayout",alerts,{VerticalAlignment=Enum.VerticalAlignment.Bottom,Padding=UDim.new(0,5)})
+local function notify(msg,force)
+    if not options.notes and not force then return end
+    local toast=box("TextLabel",alerts,0,0,300,40,msg,panel)
+    task.delay(2.5,function() toast:Destroy() end)
+end
+local frames,last=0,os.clock()
+Run.RenderStepped:Connect(function()
+    frames=frames+1
+    local now=os.clock()
+    if now-last<.5 then return end
+    local ok,ping=pcall(function()
+        return math.round(game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue())
+    end)
+    mark.Text=string.format("by zvp7j2 | %s | %d FPS | %s ms",me.Name,math.round(frames/(now-last)),ok and tostring(ping) or "--")
+    frames,last=0,now
+end)
+local function refreshHud()
+    mark.Visible=options.mark
+    active.Visible=options.list
+    local lines={}
+    for _,k in ipairs({"aim","shoot","esp","glow"}) do
+        if options[k] then table.insert(lines,names[k]..(binds[k] and " ["..binds[k].Name.."]" or "")) end
+    end
+    active.Text=table.concat(lines,"\n")
+    for k,b in pairs(buttons) do
+        b.Text=k==binding and "[...]" or (binds[k] and "["..binds[k].Name.."]" or "[NONE]")
+    end
+end
+main:GetPropertyChangedSignal("Visible"):Connect(function() binding=nil refreshHud() end)
+local function switch(page,y,key,label)
+    local b
+    names[key]=label
+    local function draw()
+        b.Text=label..(options[key] and "   ·   ON" or "   ·   OFF")
+        b.BackgroundColor3=options[key] and purple or panel
+        refreshHud()
+    end
+    actions[key]=function()
+        options[key]=not options[key]
+        draw()
+        notify(label..(options[key] and " — включено" or " — выключено"),key=="notes")
+    end
+    b=button(page,0,y,275,label,actions[key])
+    buttons[key]=button(page,280,y,100,"[NONE]",function() binding=key refreshHud() end)
+    buttons[key].TextScaled=true
+    make("UITextSizeConstraint",buttons[key],{MaxTextSize=13})
+    draw()
+end
+switch(pages.HUD,0,"mark","Watermark")
+switch(pages.HUD,48,"notes","Уведомления")
+switch(pages.HUD,96,"list","Активные функции")
+box("TextLabel",pages.HUD,0,150,380,70,"Нажми [NONE] и выбери клавишу. Esc или Backspace очищает назначение.")
+switch(pages.Combat,0,"aim","Автонаводка")
+switch(pages.Combat,48,"shoot","Стрельба по клику")
+local dmgLabel=box("TextLabel",pages.Combat,65,96,250,38,"Урон  20")
+local function adjust(n)
+    damage=math.clamp(damage+n,1,100)
+    dmgLabel.Text="Урон  "..damage
+end
+button(pages.Combat,0,96,60,"−",function() adjust(-1) end)
+button(pages.Combat,320,96,60,"+",function() adjust(1) end)
+box("TextLabel",pages.Combat,0,144,380,58,"Скрой меню клавишей RightShift или ×.\nЗажми ПКМ для наводки. ЛКМ — выстрел.")
+local status=box("TextLabel",pages.Combat,0,205,380,42,"")
+local function remote()
+    local event=Storage:FindFirstChild("ShootEvent")
+    if event and event:IsA("RemoteEvent") then return event end
+end
+local function refresh()
+    status.Text=remote() and "ShootEvent найден  ·  300 studs" or "Нет ShootEvent. Стрельба недоступна."
+end
+Storage.ChildAdded:Connect(refresh)
+Storage.ChildRemoved:Connect(refresh)
+refresh()
+switch(pages.Visual,0,"glow","Red Glow")
+switch(pages.Visual,48,"esp","ESP   /   Ник · HP · Дистанция")
+box("TextLabel",pages.Visual,0,100,380,60,"Подсветка и подписи видны через стены.\nДрузья скрыты.")
+local fp=pages.Friends
+local field=box("TextBox",fp,0,0,275,42,"",panel)
+field.PlaceholderText="Введите ник игрока..."
+field.PlaceholderColor3=muted
+field.ClearTextOnFocus=false
+make("UIStroke",field,{Color=purple,Transparency=.6,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+local info=caption(fp,0,46,380,30,"Друзья исключены из функций до выхода из игры.",12,muted)
+local counter=caption(fp,0,78,380,22,"FRIENDS  /  0",12,purple)
+local function recount()
+    local count=0
+    for _ in pairs(friends) do count=count+1 end
+    counter.Text="FRIENDS  /  "..count
+end
+local list=box("ScrollingFrame",fp,0,108,380,177)
+list.CanvasSize=px(0,0)
+list.AutomaticCanvasSize=Enum.AutomaticSize.Y
+list.ScrollBarThickness=4
+list.ScrollBarImageColor3=purple
+make("UIListLayout",list,{Padding=UDim.new(0,8)})
+local addButton
+local busy=false
+local function add()
+    if busy then return end
+    local name=field.Text:match("^%s*@?([%w_]+)%s*$")
+    info.TextColor3=red
+    if not name then info.Text="Введи ник аккаунта" return end
+    busy=true
+    addButton.Text="..."
+    info.TextColor3=muted
+    info.Text="Поиск…"
+    local ok,id=pcall(function() return Players:GetUserIdFromNameAsync(name) end)
+    busy=false
+    addButton.Text="+ Add"
+    info.TextColor3=red
+    if not ok then info.Text="Не удалось найти игрока" return end
+    if id==me.UserId or friends[id] then info.Text="Уже исключён" return end
+    friends[id]=true
+    field.Text=""
+    recount()
+    local green=rgb(85,230,160)
+    info.Text="Игрок добавлен в друзья!"
+    info.TextColor3=green
+    local row=box("Frame",list,0,0,371,54,nil,panel)
+    local avatar=box("ImageLabel",row,8,8,38,38,nil,side)
+    avatar.UICorner.CornerRadius=UDim.new(0,19)
+    avatar.Image="rbxthumb://type=AvatarHeadShot&id="..id.."&w=150&h=150"
+    local nick=caption(row,57,7,221,22,"@"..name,14)
+    nick.TextWrapped=false
+    nick.TextTruncate=Enum.TextTruncate.AtEnd
+    caption(row,57,29,150,18,"Protected",11,green)
+    local remove=button(row,285,12,76,"Remove",function()
+        friends[id]=nil
+        row:Destroy()
+        recount()
+        info.TextColor3=red
+        info.Text="Удалён @"..name
+    end)
+    remove.Size=px(76,30)
+    remove.TextSize=12
+    remove.TextColor3=red
+    remove.BackgroundColor3=rgb(65,29,45)
+end
+addButton=button(fp,285,0,95,"+ Add",add)
+addButton.BackgroundColor3=purple
+addButton.Size=px(95,42)
+field.FocusLost:Connect(function(enter) if enter then add() end end)
+
+local function target(p)
+    if not p or p==me or friends[p.UserId] then return end
+    local c=p.Character
+    local h=c and c:FindFirstChildOfClass("Humanoid")
+    local head=c and c:FindFirstChild("Head")
+    if h and h.Health>0 and head and head:IsA("BasePart") then return head,h end
+end
+local function visuals(p)
+    local c=p.Character
+    if not c then return end
+    local head,h=target(p)
+    local server=c:FindFirstChild("RedGlow")
+    local glow=c:FindFirstChild("VioletGlow")
+    local enabled=head~=nil and options.glow
+    if server and server:IsA("Highlight") then
+        server.Enabled=enabled
+        if glow then glow:Destroy() end
+    elseif enabled and not glow then
+        make("Highlight",c,{Name="VioletGlow",Adornee=c,FillColor=rgb(255,0,0),
+            OutlineColor=rgb(180,0,0),FillTransparency=.4,OutlineTransparency=0,
+            DepthMode=Enum.HighlightDepthMode.AlwaysOnTop})
+    elseif not enabled and glow then glow:Destroy() end
+    local tag=c:FindFirstChild("VioletTag")
+    if not head or not options.esp then
+        if tag then tag:Destroy() end
+        return
+    end
+    if not tag then
+        tag=make("BillboardGui",c,{Name="VioletTag",Size=px(240,48),
+            AlwaysOnTop=true,StudsOffsetWorldSpace=Vector3.new(0,2.4,0)})
+        local label=box("TextLabel",tag,0,0,240,48,"")
+        label.TextStrokeTransparency=.15
+    end
+    tag.Adornee=head
+    local root=me.Character and me.Character:FindFirstChild("HumanoidRootPart")
+    local dist=root and math.round((head.Position-root.Position).Magnitude).." studs" or ""
+    tag.TextLabel.Text="@"..p.Name.."\n"..math.ceil(h.Health).." HP   "..dist
+end
+task.spawn(function()
+    while gui.Parent do
+        for _,p in ipairs(Players:GetPlayers()) do visuals(p) end
+        task.wait(.15)
+    end
+end)
+
+local params=RaycastParams.new()
+params.FilterType=Enum.RaycastFilterType.Exclude
+local function ready()
+    local c=me.Character
+    local h=c and c:FindFirstChildOfClass("Humanoid")
+    if not h or h.Health<=0 then return end
+    params.FilterDescendantsInstances={c}
+    return c:FindFirstChild("HumanoidRootPart")
+end
+local function visible(root,head)
+    local hit=workspace:Raycast(root.Position,head.Position-root.Position,params)
+    return not hit or hit.Instance:IsDescendantOf(head.Parent)
+end
+local locked
+local oldMode,oldIcon
+close.Modal=true
+local function cursor()
+    if main.Visible then
+        if oldMode==nil then
+            oldMode,oldIcon=Input.MouseBehavior,Input.MouseIconEnabled
+        end
+        Input.MouseBehavior=Enum.MouseBehavior.Default
+        Input.MouseIconEnabled=true
+        locked=nil
+    elseif oldMode~=nil then
+        Input.MouseBehavior=oldMode
+        Input.MouseIconEnabled=oldIcon
+        oldMode=nil
+    end
+end
+main:GetPropertyChangedSignal("Visible"):Connect(cursor)
+cursor()
+Input.InputEnded:Connect(function(i)
+    if i.UserInputType==Enum.UserInputType.MouseButton2 then locked=nil end
+end)
+Input.WindowFocusReleased:Connect(function() locked=nil end)
+local function aiming()
+    return options.aim and Input:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+end
+Run:BindToRenderStep("VioletAim",Enum.RenderPriority.Last.Value+1,function()
+    if main.Visible then cursor() return end
+    if not aiming() or Input:GetFocusedTextBox() then locked=nil return end
+    local cam,root=workspace.CurrentCamera,ready()
+    if not cam or not root then locked=nil return end
+    params.FilterDescendantsInstances={me.Character,cam}
+    local pos=cam.CFrame.Position
+    local eye=me.Character:FindFirstChild("Head") or root
+    local function clear(head)
+        if not head or (head.Position-root.Position).Magnitude>300 then return false end
+        local delta=head.Position-pos
+        if delta.Magnitude<.001 or not visible(eye,head) then return false end
+        local hit=workspace:Raycast(pos,delta,params)
+        return not hit or hit.Instance:IsDescendantOf(head.Parent)
+    end
+    local best=locked and locked.Parent==Players and target(locked)
+    if not clear(best) then
+        locked,best=nil,nil
+        local score=math.huge
+        local center=cam.ViewportSize/2
+        for _,p in ipairs(Players:GetPlayers()) do
+            local head=target(p)
+            if head then
+                local point,onScreen=cam:WorldToViewportPoint(head.Position)
+                local distance=(Vector2.new(point.X,point.Y)-center).Magnitude
+                if onScreen and distance<score and clear(head) then
+                    locked,best,score=p,head,distance
+                end
+            end
+        end
+    end
+    if best then
+        cam.CFrame=CFrame.lookAt(pos,best.Position)
+    end
+end)
+Input.InputBegan:Connect(function(i,processed)
+    if binding and i.UserInputType==Enum.UserInputType.Keyboard then
+        local code=i.KeyCode
+        if code==Enum.KeyCode.Unknown or code==Enum.KeyCode.RightShift then return end
+        if code==Enum.KeyCode.Escape or code==Enum.KeyCode.Backspace then
+            binds[binding]=nil
+        else
+            for key,b in pairs(binds) do
+                if b==code and key~=binding then notify("Занято: "..names[key],true) return end
+            end
+            binds[binding]=code
+        end
+        binding=nil
+        refreshHud()
+        return
+    end
+    if not processed and not Input:GetFocusedTextBox() then
+        for key,b in pairs(binds) do if b==i.KeyCode then actions[key]() return end end
+    end
+    if i.KeyCode==Enum.KeyCode.RightShift then
+        if main.Visible or not Input:GetFocusedTextBox() then toggle() end
+        return
+    end
+    if processed or Input:GetFocusedTextBox() then return end
+    if main.Visible or not options.shoot or i.UserInputType~=Enum.UserInputType.MouseButton1 then return end
+    local cam,root,event=workspace.CurrentCamera,ready(),remote()
+    if not cam or not root or not event then return end
+    params.FilterDescendantsInstances={me.Character,cam}
+    local mouse=Input:GetMouseLocation()
+    local ray=cam:ViewportPointToRay(mouse.X,mouse.Y)
+    if aiming() then
+        local center=cam.ViewportSize/2
+        ray=cam:ViewportPointToRay(center.X,center.Y)
+    end
+    local hit=workspace:Raycast(ray.Origin,ray.Direction*(300+(root.Position-ray.Origin).Magnitude),params)
+    if not hit then return end
+    local c=hit.Instance:FindFirstAncestorOfClass("Model")
+    local head=target(c and Players:GetPlayerFromCharacter(c))
+    if head and (head.Position-root.Position).Magnitude<=300 and visible(me.Character:FindFirstChild("Head") or root,head) then
+        event:FireServer(c,damage)
+    end
+end)
