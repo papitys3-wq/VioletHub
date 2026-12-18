@@ -221,7 +221,7 @@ local function refreshHud()
     active.Visible=options.list
     alertsHandle.Visible=main.Visible and options.notes
     local lines={}
-    for _,k in ipairs({"aim","esp","glow","targetEsp","ghosts"}) do
+    for _,k in ipairs({"aim","esp","glow","targetEsp"}) do
         if options[k] then table.insert(lines,names[k]..(binds[k] and " ["..binds[k].Name.."]" or "")) end
     end
     active.Text=#lines==0 and main.Visible and "Активные функции · перетащи" or table.concat(lines,"\n")
@@ -289,7 +289,7 @@ button(popup,8,56,55,"−",function() changeRadius(-20) end)
 button(popup,317,56,55,"+",function() changeRadius(20) end)
 local rangeText=box("TextLabel",popup,65,101,250,38,"Дальность   30 studs")
 local function adjustRange(delta)
-    aimRange=math.clamp(aimRange+delta,1,30)
+    aimRange=math.clamp(aimRange+delta,1,120)
     rangeText.Text="Дальность   "..aimRange.." studs"
 end
 button(popup,8,101,55,"−",function() adjustRange(-1) end)
@@ -313,7 +313,7 @@ centerDot.AnchorPoint=Vector2.new(.5,.5)
 centerDot.Position=UDim2.fromScale(.5,.5)
 switch(pages.Visual,0,"glow","Red Glow")
 switch(pages.Visual,48,"esp","ESP   /   Ник · HP · Дистанция")
-box("TextLabel",pages.Visual,0,192,380,60,"Target ESP и призраки видны до 120 studs.\nДрузья скрыты.")
+box("TextLabel",pages.Visual,0,192,380,60,"ПКМ по Target ESP — выбор эффекта.\nДальность отображения — до 120 studs.")
 local fp=pages.Friends
 local field=box("TextBox",fp,0,0,275,42,"",panel)
 field.PlaceholderText="Введите ник игрока..."
@@ -441,80 +441,97 @@ local function visible(root,head)
 end
 local locked, lastMode
 local effectRange = 120
-local ghostMarkers = {}
-local targetMarker, markedHead, lastHealth, hitTime
-local markerArrows = {}
-local function effectBillboard(name, head, size)
-    return make("BillboardGui",gui,{
-        Name=name, Adornee=head, Size=size, AlwaysOnTop=true, LightInfluence=0
-    })
+local targetMarker, markedHead, lastHealth, hitTime, renderedStyle
+local markerParts={}
+local markerStyle="Square"
+local visual=pages.Visual
+local markerButton=switch(visual,96,"targetEsp","Target ESP")
+local markerSettings=box("Frame",visual,0,140,380,46,nil,side)
+markerSettings.Visible=false
+markerButton.MouseButton2Click:Connect(function()
+    markerSettings.Visible=not markerSettings.Visible
+end)
+local styleButtons={}
+for i,style in ipairs({"Square","Ghosts"}) do
+    styleButtons[style]=button(markerSettings,8+(i-1)*183,4,175,
+        style=="Square" and "Квадрат" or "Призраки",function()
+            markerStyle=style
+            for key,b in pairs(styleButtons) do
+                b.BackgroundColor3=key==style and purple or panel
+            end
+        end)
 end
-switch(pages.Visual,96,"targetEsp","Target ESP")
-switch(pages.Visual,144,"ghosts","Призраки")
+styleButtons.Square.BackgroundColor3=purple
+
+local markerRay=RaycastParams.new()
+markerRay.FilterType=Enum.RaycastFilterType.Exclude
+local function markerTarget()
+    local head,humanoid=target(locked)
+    if head then return head,humanoid end
+    local camera=workspace.CurrentCamera
+    if not camera or not me.Character then return end
+    markerRay.FilterDescendantsInstances={me.Character,camera}
+    local hit=workspace:Raycast(camera.CFrame.Position,camera.CFrame.LookVector*effectRange,markerRay)
+    local part=hit and hit.Instance
+    while part and part~=workspace do
+        if part:IsA("Model") then
+            local player=Players:GetPlayerFromCharacter(part)
+            if player then return target(player) end
+        end
+        part=part.Parent
+    end
+end
+
 Run:BindToRenderStep("VioletTargetEffects",Enum.RenderPriority.Last.Value+3,function()
     local now=os.clock()
     local root=me.Character and me.Character:FindFirstChild("HumanoidRootPart")
-    local function inRange(head)
-        return root and head and (head.Position-root.Position).Magnitude<=effectRange
+    local head,humanoid
+    if options.targetEsp and not main.Visible and root then
+        head,humanoid=markerTarget()
+        if head and (head.Position-root.Position).Magnitude>effectRange then head=nil end
     end
-    local head,humanoid=target(locked)
-    if main.Visible or not options.targetEsp or not inRange(head) then head=nil end
-    if head~=markedHead then
+    if head~=markedHead or markerStyle~=renderedStyle then
         if targetMarker then targetMarker:Destroy() end
         targetMarker,markedHead,lastHealth,hitTime=nil,head,nil,nil
-        table.clear(markerArrows)
+        renderedStyle=markerStyle
+        table.clear(markerParts)
         if head then
-            targetMarker=effectBillboard("TargetESP",head,px(160,160))
-            targetMarker.StudsOffsetWorldSpace=Vector3.new(0,-1.3,0)
-            for i,char in ipairs({"⌃","›","⌄","‹"}) do
-                local arrow=box("TextLabel",targetMarker,0,0,56,56,char)
-                arrow.AnchorPoint=Vector2.new(.5,.5)
-                arrow.TextSize=52
-                arrow.Font=Enum.Font.GothamBlack
-                arrow.TextStrokeTransparency=.25
-                markerArrows[i]=arrow
-            end
-        end
-    end
-    if targetMarker then
-        if lastHealth and humanoid.Health<lastHealth then hitTime=now end
-        lastHealth=humanoid.Health
-        local pulse=hitTime and math.clamp(1-(now-hitTime)/.35,0,1) or 0
-        local radius=45+math.sin(now*6)*7+pulse*8
-        for i,arrow in ipairs(markerArrows) do
-            local angle=(i-1)*math.pi/2
-            arrow.Position=px(80+math.sin(angle)*radius,80-math.cos(angle)*radius)
-            arrow.TextColor3=white:Lerp(red,pulse)
-            arrow.TextStrokeColor3=purple:Lerp(red,pulse)
-        end
-    end
-    if options.ghosts and root then
-        for _,p in ipairs(Players:GetPlayers()) do
-            local ghostHead=target(p)
-            if inRange(ghostHead) and not ghostMarkers[p] then
-                local markers={}
+            targetMarker=make("BillboardGui",gui,{
+                Name="TargetESP",Adornee=head,Size=px(160,160),AlwaysOnTop=true,
+                LightInfluence=0,StudsOffsetWorldSpace=Vector3.new(0,-1.3,0)
+            })
+            if markerStyle=="Square" then
+                local outline=box("Frame",targetMarker,0,0,96,96)
+                outline.AnchorPoint=Vector2.new(.5,.5)
+                outline.Position=UDim2.fromScale(.5,.5)
+                local stroke=make("UIStroke",outline,{Color=white,Thickness=3})
+                markerParts={outline,stroke}
+            else
                 for i=1,3 do
-                    local badge=effectBillboard("VioletGhost",ghostHead,px(40,40))
-                    local icon=box("TextLabel",badge,0,0,40,40,"👻")
-                    icon.TextSize=23
-                    icon.TextTransparency=.24
-                    markers[i]=badge
+                    local icon=box("TextLabel",targetMarker,0,0,40,40,"👻")
+                    icon.AnchorPoint=Vector2.new(.5,.5)
+                    icon.TextSize=25
+                    icon.TextTransparency=.15
+                    icon.TextStrokeTransparency=.12
+                    markerParts[i]=icon
                 end
-                ghostMarkers[p]=markers
             end
         end
     end
-    for p,markers in pairs(ghostMarkers) do
-        local ghostHead=p.Parent==Players and target(p)
-        if not options.ghosts or not inRange(ghostHead) then
-            for _,badge in ipairs(markers) do badge:Destroy() end
-            ghostMarkers[p]=nil
-        else
-            for i,badge in ipairs(markers) do
-                local angle=now*1.7+(i-1)*2*math.pi/#markers
-                badge.Adornee=ghostHead
-                badge.StudsOffsetWorldSpace=Vector3.new(math.cos(angle)*2.1,-.8+math.sin(angle*2)*.4,math.sin(angle)*2.1)
-            end
+    if not targetMarker then return end
+    if lastHealth and humanoid.Health<lastHealth then hitTime=now end
+    lastHealth=humanoid.Health
+    local pulse=hitTime and math.clamp(1-(now-hitTime)/.35,0,1) or 0
+    local color=white:Lerp(red,pulse)
+    local radius=45+math.sin(now*6)*5+pulse*8
+    if markerStyle=="Square" then
+        markerParts[1].Size=px(radius*2,radius*2)
+        markerParts[2].Color=color
+    else
+        for i,icon in ipairs(markerParts) do
+            local angle=now*2+(i-1)*2*math.pi/#markerParts
+            icon.Position=px(80+math.cos(angle)*radius,80+math.sin(angle)*radius)
+            icon.TextStrokeColor3=purple:Lerp(red,pulse)
         end
     end
 end)
