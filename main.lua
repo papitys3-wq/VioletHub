@@ -3,11 +3,10 @@
 local Players = game:GetService("Players")
 local Run = game:GetService("RunService")
 local Input = game:GetService("UserInputService")
-local Storage = game:GetService("ReplicatedStorage")
 local me = Players.LocalPlayer
 local friends, tabs, pages = {}, {}, {}
-local options = {aim=false, shoot=false, glow=false, esp=false}
-local damage = 20
+local options = {aim=false, glow=false, esp=false}
+local aimMode, fovRadius = "Normal", 120
 local rgb, px = Color3.fromRGB, UDim2.fromOffset
 local purple, panel, white = rgb(155,95,255), rgb(29,28,43), rgb(242,240,255)
 local muted,side,red=rgb(150,145,175),rgb(21,20,32),rgb(255,85,110)
@@ -174,7 +173,7 @@ local function refreshHud()
     mark.Visible=options.mark
     active.Visible=options.list
     local lines={}
-    for _,k in ipairs({"aim","shoot","esp","glow"}) do
+    for _,k in ipairs({"aim","esp","glow"}) do
         if options[k] then table.insert(lines,names[k]..(binds[k] and " ["..binds[k].Name.."]" or "")) end
     end
     active.Text=table.concat(lines,"\n")
@@ -201,32 +200,50 @@ local function switch(page,y,key,label)
     buttons[key].TextScaled=true
     make("UITextSizeConstraint",buttons[key],{MaxTextSize=13})
     draw()
+    return b
 end
 switch(pages.HUD,0,"mark","Watermark")
 switch(pages.HUD,48,"notes","Уведомления")
 switch(pages.HUD,96,"list","Активные функции")
 box("TextLabel",pages.HUD,0,150,380,70,"Нажми [NONE] и выбери клавишу. Esc или Backspace очищает назначение.")
-switch(pages.Combat,0,"aim","Автонаводка")
-switch(pages.Combat,48,"shoot","Стрельба по клику")
-local dmgLabel=box("TextLabel",pages.Combat,65,96,250,38,"Урон  20")
-local function adjust(n)
-    damage=math.clamp(damage+n,1,100)
-    dmgLabel.Text="Урон  "..damage
+local combat=pages.Combat
+local aimButton=switch(combat,0,"aim","Автонаводка")
+box("TextLabel",combat,0,45,380,34,"ПКМ на кнопке — настройки. В игре удерживай ПКМ.")
+local popup=box("Frame",combat,0,84,380,164,nil,side)
+popup.Visible=false
+aimButton.MouseButton2Click:Connect(function() popup.Visible=not popup.Visible end)
+local modeButtons={}
+local radiusText
+local function updateAimSettings()
+    for mode,b in pairs(modeButtons) do
+        b.BackgroundColor3=mode==aimMode and purple or panel
+    end
+    radiusText.Text="Радиус круга   "..fovRadius.." px"
 end
-button(pages.Combat,0,96,60,"−",function() adjust(-1) end)
-button(pages.Combat,320,96,60,"+",function() adjust(1) end)
-box("TextLabel",pages.Combat,0,144,380,58,"Скрой меню клавишей RightShift или ×.\nЗажми ПКМ для наводки. ЛКМ — выстрел.")
-local status=box("TextLabel",pages.Combat,0,205,380,42,"")
-local function remote()
-    local event=Storage:FindFirstChild("ShootEvent")
-    if event and event:IsA("RemoteEvent") then return event end
+for i,mode in ipairs({"Normal","Aggressive","FOV"}) do
+    local label=({Normal="Обычный",Aggressive="Агрессивный",FOV="FOV"})[mode]
+    modeButtons[mode]=button(popup,8+(i-1)*122,10,116,label,function()
+        aimMode=mode
+        updateAimSettings()
+    end)
 end
-local function refresh()
-    status.Text=remote() and "ShootEvent найден  ·  300 studs" or "Нет ShootEvent. Стрельба недоступна."
+radiusText=box("TextLabel",popup,65,56,250,38,"")
+local function changeRadius(delta)
+    fovRadius=math.clamp(fovRadius+delta,40,360)
+    updateAimSettings()
 end
-Storage.ChildAdded:Connect(refresh)
-Storage.ChildRemoved:Connect(refresh)
-refresh()
+button(popup,8,56,55,"−",function() changeRadius(-20) end)
+button(popup,317,56,55,"+",function() changeRadius(20) end)
+box("TextLabel",popup,8,105,364,42,"FOV захватывает голову только внутри круга.\nВо всех режимах стены прерывают захват.")
+updateAimSettings()
+local circle=make("Frame",gui,{
+    AnchorPoint=Vector2.new(.5,.5), BackgroundTransparency=1, Visible=false
+})
+make("UICorner",circle,{CornerRadius=UDim.new(1,0)})
+make("UIStroke",circle,{Color=purple,Thickness=1.5})
+local centerDot=box("Frame",circle,0,0,4,4,nil,white)
+centerDot.AnchorPoint=Vector2.new(.5,.5)
+centerDot.Position=UDim2.fromScale(.5,.5)
 switch(pages.Visual,0,"glow","Red Glow")
 switch(pages.Visual,48,"esp","ESP   /   Ник · HP · Дистанция")
 box("TextLabel",pages.Visual,0,100,380,60,"Подсветка и подписи видны через стены.\nДрузья скрыты.")
@@ -355,7 +372,7 @@ local function visible(root,head)
     local hit=workspace:Raycast(root.Position,head.Position-root.Position,params)
     return not hit or hit.Instance:IsDescendantOf(head.Parent)
 end
-local locked
+local locked, lastMode
 local oldMode,oldIcon
 close.Modal=true
 local function cursor()
@@ -381,7 +398,17 @@ Input.WindowFocusReleased:Connect(function() locked=nil end)
 local function aiming()
     return options.aim and Input:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
 end
-Run:BindToRenderStep("VioletAim",Enum.RenderPriority.Last.Value+1,function()
+Run:BindToRenderStep("VioletAim",Enum.RenderPriority.Last.Value+1,function(dt)
+    local mode=aimMode
+    local camera=workspace.CurrentCamera
+    local radius=camera and math.min(fovRadius,camera.ViewportSize.Y*.45) or fovRadius
+    circle.Visible=camera~=nil and options.aim and mode=="FOV" and not main.Visible
+    if circle.Visible then
+        local inset=game:GetService("GuiService"):GetGuiInset()
+        local midpoint=camera.ViewportSize/2-inset
+        circle.Position=px(midpoint.X,midpoint.Y)
+        circle.Size=px(radius*2,radius*2)
+    end
     if main.Visible then cursor() return end
     if not aiming() or Input:GetFocusedTextBox() then locked=nil return end
     local cam,root=workspace.CurrentCamera,ready()
@@ -396,24 +423,30 @@ Run:BindToRenderStep("VioletAim",Enum.RenderPriority.Last.Value+1,function()
         local hit=workspace:Raycast(pos,delta,params)
         return not hit or hit.Instance:IsDescendantOf(head.Parent)
     end
+    if mode~=lastMode then locked=nil lastMode=mode end
     local best=locked and locked.Parent==Players and target(locked)
+    local center=cam.ViewportSize/2
+    if best and mode=="FOV" then
+        local point,onScreen=cam:WorldToViewportPoint(best.Position)
+        if not onScreen or (Vector2.new(point.X,point.Y)-center).Magnitude>radius then best=nil end
+    end
     if not clear(best) then
         locked,best=nil,nil
         local score=math.huge
-        local center=cam.ViewportSize/2
         for _,p in ipairs(Players:GetPlayers()) do
             local head=target(p)
             if head then
                 local point,onScreen=cam:WorldToViewportPoint(head.Position)
                 local distance=(Vector2.new(point.X,point.Y)-center).Magnitude
-                if onScreen and distance<score and clear(head) then
+                if onScreen and distance<score and (mode~="FOV" or distance<=radius) and clear(head) then
                     locked,best,score=p,head,distance
                 end
             end
         end
     end
     if best then
-        cam.CFrame=CFrame.lookAt(pos,best.Position)
+        local desired=CFrame.lookAt(pos,best.Position)
+        cam.CFrame=mode=="Normal" and cam.CFrame:Lerp(desired,1-math.exp(-15*dt)) or desired
     end
 end)
 Input.InputBegan:Connect(function(i,processed)
@@ -438,23 +471,5 @@ Input.InputBegan:Connect(function(i,processed)
     if i.KeyCode==Enum.KeyCode.RightShift then
         if main.Visible or not Input:GetFocusedTextBox() then toggle() end
         return
-    end
-    if processed or Input:GetFocusedTextBox() then return end
-    if main.Visible or not options.shoot or i.UserInputType~=Enum.UserInputType.MouseButton1 then return end
-    local cam,root,event=workspace.CurrentCamera,ready(),remote()
-    if not cam or not root or not event then return end
-    params.FilterDescendantsInstances={me.Character,cam}
-    local mouse=Input:GetMouseLocation()
-    local ray=cam:ViewportPointToRay(mouse.X,mouse.Y)
-    if aiming() then
-        local center=cam.ViewportSize/2
-        ray=cam:ViewportPointToRay(center.X,center.Y)
-    end
-    local hit=workspace:Raycast(ray.Origin,ray.Direction*(300+(root.Position-ray.Origin).Magnitude),params)
-    if not hit then return end
-    local c=hit.Instance:FindFirstAncestorOfClass("Model")
-    local head=target(c and Players:GetPlayerFromCharacter(c))
-    if head and (head.Position-root.Position).Magnitude<=300 and visible(me.Character:FindFirstChild("Head") or root,head) then
-        event:FireServer(c,damage)
     end
 end)
