@@ -7,7 +7,7 @@ local me = Players.LocalPlayer
 local friends, tabs, pages = {}, {}, {}
 local options = {aim=false, glow=false, esp=false}
 local aimMode, fovRadius = "Normal", 120
-local aimRange = 30
+local aimRange, maxRange = 30, 1000
 local rgb, px = Color3.fromRGB, UDim2.fromOffset
 local purple, panel, white = rgb(155,95,255), rgb(29,28,43), rgb(242,240,255)
 local muted,side,red=rgb(150,145,175),rgb(21,20,32),rgb(255,85,110)
@@ -287,11 +287,17 @@ local function changeRadius(delta)
 end
 button(popup,8,56,55,"−",function() changeRadius(-20) end)
 button(popup,317,56,55,"+",function() changeRadius(20) end)
-local rangeText=box("TextLabel",popup,65,101,250,38,"Дальность   30 studs")
+box("TextLabel",popup,65,101,105,38,"Дальность")
+local rangeText=box("TextBox",popup,173,101,137,38,"30",panel)
+rangeText.PlaceholderText="1–1000"
 local function adjustRange(delta)
-    aimRange=math.clamp(aimRange+delta,1,120)
-    rangeText.Text="Дальность   "..aimRange.." studs"
+    aimRange=math.clamp(aimRange+delta,1,maxRange)
+    rangeText.Text=tostring(aimRange)
 end
+rangeText.FocusLost:Connect(function()
+    local value=tonumber(rangeText.Text)
+    adjustRange(value and math.round(value)-aimRange or 0)
+end)
 button(popup,8,101,55,"−",function() adjustRange(-1) end)
 button(popup,317,101,55,"+",function() adjustRange(1) end)
 box("TextLabel",popup,8,144,236,38,"Удержание наводки · Esc сбрасывает")
@@ -313,7 +319,7 @@ centerDot.AnchorPoint=Vector2.new(.5,.5)
 centerDot.Position=UDim2.fromScale(.5,.5)
 switch(pages.Visual,0,"glow","Red Glow")
 switch(pages.Visual,48,"esp","ESP   /   Ник · HP · Дистанция")
-box("TextLabel",pages.Visual,0,192,380,60,"ПКМ по Target ESP — выбор эффекта.\nДальность отображения — до 120 studs.")
+box("TextLabel",pages.Visual,0,146,380,60,"Target ESP · Светящиеся уголки до 1000 studs.\nПри потере здоровья цели они краснеют.")
 local fp=pages.Friends
 local field=box("TextBox",fp,0,0,275,42,"",panel)
 field.PlaceholderText="Введите ник игрока..."
@@ -440,29 +446,31 @@ local function visible(root,head)
     return not hit or hit.Instance:IsDescendantOf(head.Parent)
 end
 local locked, lastMode
-local effectRange = 120
-local targetMarker, markedHead, lastHealth, hitTime, renderedStyle
-local markerParts={}
-local markerStyle="Square"
-local visual=pages.Visual
-local markerButton=switch(visual,96,"targetEsp","Target ESP")
-local markerSettings=box("Frame",visual,0,140,380,46,nil,side)
-markerSettings.Visible=false
-markerButton.MouseButton2Click:Connect(function()
-    markerSettings.Visible=not markerSettings.Visible
-end)
-local styleButtons={}
-for i,style in ipairs({"Square","Ghosts"}) do
-    styleButtons[style]=button(markerSettings,8+(i-1)*183,4,175,
-        style=="Square" and "Квадрат" or "Призраки",function()
-            markerStyle=style
-            for key,b in pairs(styleButtons) do
-                b.BackgroundColor3=key==style and purple or panel
+local targetMarker, markedHead, lastHealth, hitTime
+local bars={}
+switch(pages.Visual,96,"targetEsp","Target ESP")
+local function createMarker()
+    targetMarker=box("Frame",gui,0,0,100,100)
+    targetMarker.Name="TargetESP"
+    targetMarker.AnchorPoint=Vector2.new(.5,.5)
+    for _,width in ipairs({.16,.125,.095,.07}) do
+        for _,x in ipairs({0,1}) do
+            for _,y in ipairs({0,1}) do
+                for _,horizontal in ipairs({true,false}) do
+                    local bar=box("Frame",targetMarker,0,0,1,1,nil,white)
+                    bar.UICorner.CornerRadius=UDim.new(.5,0)
+                    bar.AnchorPoint=Vector2.new(.5,.5)
+                    bar.Position=UDim2.fromScale(horizontal and (.16+.68*x) or x,
+                        horizontal and y or (.16+.68*y))
+                    bar.Size=UDim2.fromScale(horizontal and .32+width or width,
+                        horizontal and width or .32+width)
+                    bar.BackgroundTransparency=width==.07 and 0 or width*4+.24
+                    table.insert(bars,bar)
+                end
             end
-        end)
+        end
+    end
 end
-styleButtons.Square.BackgroundColor3=purple
-
 local markerRay=RaycastParams.new()
 markerRay.FilterType=Enum.RaycastFilterType.Exclude
 local function markerTarget()
@@ -471,7 +479,7 @@ local function markerTarget()
     local camera=workspace.CurrentCamera
     if not camera or not me.Character then return end
     markerRay.FilterDescendantsInstances={me.Character,camera}
-    local hit=workspace:Raycast(camera.CFrame.Position,camera.CFrame.LookVector*effectRange,markerRay)
+    local hit=workspace:Raycast(camera.CFrame.Position,camera.CFrame.LookVector*maxRange,markerRay)
     local part=hit and hit.Instance
     while part and part~=workspace do
         if part:IsA("Model") then
@@ -488,52 +496,30 @@ Run:BindToRenderStep("VioletTargetEffects",Enum.RenderPriority.Last.Value+3,func
     local head,humanoid
     if options.targetEsp and not main.Visible and root then
         head,humanoid=markerTarget()
-        if head and (head.Position-root.Position).Magnitude>effectRange then head=nil end
+        if head and (head.Position-root.Position).Magnitude>maxRange then head=nil end
     end
-    if head~=markedHead or markerStyle~=renderedStyle then
-        if targetMarker then targetMarker:Destroy() end
-        targetMarker,markedHead,lastHealth,hitTime=nil,head,nil,nil
-        renderedStyle=markerStyle
-        table.clear(markerParts)
-        if head then
-            targetMarker=make("BillboardGui",gui,{
-                Name="TargetESP",Adornee=head,Size=px(160,160),AlwaysOnTop=true,
-                LightInfluence=0,StudsOffsetWorldSpace=Vector3.new(0,-1.3,0)
-            })
-            if markerStyle=="Square" then
-                local outline=box("Frame",targetMarker,0,0,96,96)
-                outline.AnchorPoint=Vector2.new(.5,.5)
-                outline.Position=UDim2.fromScale(.5,.5)
-                local stroke=make("UIStroke",outline,{Color=white,Thickness=3})
-                markerParts={outline,stroke}
-            else
-                for i=1,3 do
-                    local icon=box("TextLabel",targetMarker,0,0,40,40,"👻")
-                    icon.AnchorPoint=Vector2.new(.5,.5)
-                    icon.TextSize=25
-                    icon.TextTransparency=.15
-                    icon.TextStrokeTransparency=.12
-                    markerParts[i]=icon
-                end
-            end
-        end
+    if head~=markedHead then
+        markedHead,lastHealth,hitTime=head,nil,nil
     end
-    if not targetMarker then return end
+    local camera=workspace.CurrentCamera
+    if not head or not camera then
+        if targetMarker then targetMarker.Visible=false end
+        return
+    end
+    if not targetMarker then createMarker() end
+    local point,visible=camera:WorldToScreenPoint(head.Position-Vector3.new(0,1.3,0))
+    targetMarker.Visible=visible
+    if not visible then return end
     if lastHealth and humanoid.Health<lastHealth then hitTime=now end
     lastHealth=humanoid.Health
     local pulse=hitTime and math.clamp(1-(now-hitTime)/.35,0,1) or 0
     local color=white:Lerp(red,pulse)
-    local radius=45+math.sin(now*6)*5+pulse*8
-    if markerStyle=="Square" then
-        markerParts[1].Size=px(radius*2,radius*2)
-        markerParts[2].Color=color
-    else
-        for i,icon in ipairs(markerParts) do
-            local angle=now*2+(i-1)*2*math.pi/#markerParts
-            icon.Position=px(80+math.cos(angle)*radius,80+math.sin(angle)*radius)
-            icon.TextStrokeColor3=purple:Lerp(red,pulse)
-        end
-    end
+    local scale=camera.ViewportSize.Y/(2*point.Z*math.tan(math.rad(camera.FieldOfView)/2))
+    local size=math.clamp(2.4*scale,42,220)*(1+.045*math.sin(now*5)+pulse*.12)
+    targetMarker.Position=px(point.X,point.Y)
+    targetMarker.Size=px(size,size)
+    targetMarker.Rotation=32+13*math.sin(now*2)
+    for _,bar in ipairs(bars) do bar.BackgroundColor3=color end
 end)
 local displayedUserId
 Run:BindToRenderStep("VioletTargetHud",Enum.RenderPriority.Last.Value+2,function()
