@@ -1,5 +1,5 @@
 -- StarterPlayerScripts / LocalScript
--- by zvp7j2, by 3DFlow79
+-- by 3DFlow79
 local Players = game:GetService("Players")
 local Run = game:GetService("RunService")
 local Input = game:GetService("UserInputService")
