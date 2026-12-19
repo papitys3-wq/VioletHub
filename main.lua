@@ -402,9 +402,9 @@ local function updateAimSettings()
     end
     radiusText.Text=translate("Радиус круга").."   "..fovRadius.." px"
 end
-for i,mode in ipairs({"Normal","Aggressive","FOV"}) do
-    local label=({Normal="Обычный",Aggressive="Агрессивный",FOV="FOV"})[mode]
-    modeButtons[mode]=button(popup,8+(i-1)*122,10,116,label,function()
+for i,mode in ipairs({"Normal","Aggressive","FOV","Rage"}) do
+    local label=({Normal="Обычный",Aggressive="Агрессивный",FOV="FOV",Rage="Rage"})[mode]
+    modeButtons[mode]=button(popup,8+(i-1)*92,10,88,label,function()
         aimMode=mode
         updateAimSettings()
     end)
@@ -885,7 +885,9 @@ Run:BindToRenderStep("VioletAim",Enum.RenderPriority.Last.Value+1,function(dt)
     local function clear(head)
         if not head or (head.Position-root.Position).Magnitude>aimRange then return false end
         local delta=head.Position-pos
-        if delta.Magnitude<.001 or not visible(eye,head) then return false end
+        if delta.Magnitude<.001 then return false end
+        if mode=="Rage" then return true end
+        if not visible(eye,head) then return false end
         local hit=workspace:Raycast(pos,delta,params)
         return not hit or hit.Instance:IsDescendantOf(head.Parent)
     end
