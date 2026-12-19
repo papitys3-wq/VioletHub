@@ -134,6 +134,44 @@ main.AnchorPoint = Vector2.new(.5,.5)
 main.Position = UDim2.fromScale(.5,.5)
 main.Active = true
 make("UIStroke",main,{Color=purple,Thickness=1,Transparency=.4})
+do
+    local garland=make("Frame",main,{
+        Name="Garland", Size=UDim2.fromScale(1,1), BackgroundTransparency=1, ZIndex=5,
+    })
+    local colors={rgb(255,114,144),rgb(255,210,125),rgb(117,229,182),rgb(139,174,255)}
+    local function cablePoint(index)
+        local sag=math.sin(math.pi*(index%12)/12)
+        return Vector2.new(20+550*index/48,3+6*sag)
+    end
+    for index=1,48 do
+        local from,to=cablePoint(index-1),cablePoint(index)
+        local delta=to-from
+        local middle=(from+to)/2
+        make("Frame",garland,{
+            AnchorPoint=Vector2.new(.5,.5), Position=px(middle.X,middle.Y),
+            Size=px(delta.Magnitude+1,1.5), Rotation=math.deg(math.atan2(delta.Y,delta.X)),
+            BorderSizePixel=0, BackgroundColor3=rgb(89,101,103), ZIndex=5,
+        })
+    end
+    for index=1,24 do
+        local point=cablePoint(index*2-1)
+        local color=colors[(index-1)%#colors+1]
+        local halo=box("Frame",garland,0,0,12,12,nil,color)
+        halo.AnchorPoint=Vector2.new(.5,.5)
+        halo.Position=px(point.X,point.Y+3)
+        halo.BackgroundTransparency=.91
+        halo.ZIndex=6
+        local bulb=box("Frame",halo,0,0,4,6,nil,color)
+        bulb.AnchorPoint=Vector2.new(.5,.5)
+        bulb.Position=UDim2.fromScale(.5,.5)
+        bulb.BackgroundTransparency=.28
+        bulb.ZIndex=7
+        local pulse=TweenInfo.new(1.3+(index%5)*.24,Enum.EasingStyle.Sine,
+            Enum.EasingDirection.InOut,-1,true,(index%7)*.09)
+        tweens:Create(halo,pulse,{BackgroundTransparency=.76}):Play()
+        tweens:Create(bulb,pulse,{BackgroundTransparency=.04}):Play()
+    end
+end
 local scale = make("UIScale",main,{})
 local function resize()
     local s = gui.AbsoluteSize
