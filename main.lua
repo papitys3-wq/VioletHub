@@ -5,7 +5,7 @@ local Run = game:GetService("RunService")
 local Input = game:GetService("UserInputService")
 local me = Players.LocalPlayer
 local friends, tabs, pages = {}, {}, {}
-local options = {aim=false, glow=false, esp=false}
+local options = {aim=false, glow=false, esp=false, sounds=true}
 local aimMode, fovRadius = "Normal", 120
 local aimRange, maxRange = 30, 1000
 local rgb, px = Color3.fromRGB, UDim2.fromOffset
@@ -56,6 +56,7 @@ local english = {
     ["Цвет темы"] = "Theme color",
     ["Язык меню"] = "Menu language",
     ["Скорость +2,5"] = "Speed +2.5",
+    ["Звуки меню"] = "Menu sounds",
 }
 local function translate(text)
     local dictionary = language == "en" and english or russian
@@ -90,6 +91,21 @@ end
 local gui = make("ScreenGui", me:WaitForChild("PlayerGui"), {
     Name="VioletHub", ResetOnSpawn=false, DisplayOrder=20
 })
+local playGuiSound
+do
+    local sound = make("Sound",gui,{
+        Name="VioletGuiSound", SoundId="rbxasset://sounds/volume_slider.ogg", Volume=.35
+    })
+    playGuiSound = function(kind)
+        if not options.sounds then
+            sound:Stop()
+            return
+        end
+        sound.PlaybackSpeed = kind == "on" and 1.24 or kind == "off" and .82 or 1
+        sound:Stop()
+        sound:Play()
+    end
+end
 local function box(class,parent,x,y,w,h,text,color)
     local obj = make(class,parent,{
         Position=px(x,y), Size=px(w,h), BorderSizePixel=0,
@@ -104,10 +120,13 @@ local function box(class,parent,x,y,w,h,text,color)
     if color then make("UICorner",obj,{CornerRadius=UDim.new(0,10)}) end
     return obj
 end
-local function button(parent,x,y,w,text,fn)
+local function button(parent,x,y,w,text,fn,handlesSound)
     local b = box("TextButton",parent,x,y,w,38,text,panel)
     b.Font=Enum.Font.GothamBold
-    b.Activated:Connect(fn)
+    b.Activated:Connect(function()
+        if not handlesSound then playGuiSound() end
+        fn()
+    end)
     return b
 end
 local main = box("Frame",gui,0,0,590,370,nil,rgb(15,15,23))
@@ -289,7 +308,7 @@ local function refreshHud()
     active.Visible=options.list
     alertsHandle.Visible=main.Visible and options.notes
     local lines={}
-    for _,k in ipairs({"aim","esp","glow","targetEsp","arrows","spider","doubleJump","speed"}) do
+    for _,k in ipairs({"aim","esp","glow","targetEsp","arrows","spider","doubleJump","speed","optimizations"}) do
         if options[k] then table.insert(lines,translate(names[k])..(binds[k] and " ["..binds[k].Name.."]" or "")) end
     end
     active.Text=#lines==0 and main.Visible and translate("Активные функции · перетащи") or table.concat(lines,"\n")
@@ -302,20 +321,23 @@ main:GetPropertyChangedSignal("Visible"):Connect(function()
     hudDrag=nil
     refreshHud()
 end)
-local function switch(page,y,key,label)
+local function switch(page,y,key,label,onChanged,drawIcon)
     local b
     names[key]=label
     local function draw()
         b.Text=translate(label)..(options[key] and "   ·   ON" or "   ·   OFF")
         b.BackgroundColor3=options[key] and purple or panel
+        if drawIcon then drawIcon(options[key]) end
         refreshHud()
     end
     actions[key]=function()
         options[key]=not options[key]
+        if onChanged then onChanged(options[key]) end
+        playGuiSound(options[key] and "on" or "off")
         draw()
         notify(translate(label)..translate(options[key] and " — включено" or " — выключено"),key=="notes")
     end
-    b=button(page,0,y,275,label,actions[key])
+    b=button(page,0,y,275,label,actions[key],true)
     buttons[key]=button(page,280,y,100,"[NONE]",function() binding=key refreshHud() end)
     buttons[key].TextScaled=true
     make("UITextSizeConstraint",buttons[key],{MaxTextSize=13})
@@ -333,7 +355,10 @@ local aimButton=switch(combat,0,"aim","Автонаводка")
 box("TextLabel",combat,0,45,380,34,"ПКМ на кнопке — настройки удержания, дальности и FOV.")
 local popup=box("Frame",combat,0,84,380,196,nil,side)
 popup.Visible=false
-aimButton.MouseButton2Click:Connect(function() popup.Visible=not popup.Visible end)
+aimButton.MouseButton2Click:Connect(function()
+    popup.Visible=not popup.Visible
+    playGuiSound(popup.Visible and "on" or "off")
+end)
 local modeButtons={}
 local radiusText
 local function updateAimSettings()
@@ -813,6 +838,69 @@ do
     refreshSettings()
 end
 
+do
+    local settings = pages.Settings
+    local lighting = game:GetService("Lighting")
+    local disabled = {}
+    local originalShadows
+    local lightingConnection, cameraConnection, cameraChanged
+
+    local function reduceEffect(effect)
+        if (effect:IsA("BloomEffect") or effect:IsA("SunRaysEffect")
+            or effect:IsA("DepthOfFieldEffect")) and effect.Enabled then
+            disabled[effect] = true
+            effect.Enabled = false
+        end
+    end
+
+    local function watchCamera()
+        if cameraConnection then cameraConnection:Disconnect() end
+        local camera = workspace.CurrentCamera
+        if not camera then return end
+        cameraConnection = camera.ChildAdded:Connect(reduceEffect)
+        for _,effect in ipairs(camera:GetChildren()) do reduceEffect(effect) end
+    end
+
+    local function setOptimizations(enabled)
+        if enabled then
+            originalShadows = lighting.GlobalShadows
+            lighting.GlobalShadows = false
+            lightingConnection = lighting.ChildAdded:Connect(reduceEffect)
+            for _,effect in ipairs(lighting:GetChildren()) do reduceEffect(effect) end
+            cameraChanged = workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchCamera)
+            watchCamera()
+        else
+            if lightingConnection then lightingConnection:Disconnect() lightingConnection = nil end
+            if cameraConnection then cameraConnection:Disconnect() cameraConnection = nil end
+            if cameraChanged then cameraChanged:Disconnect() cameraChanged = nil end
+            if originalShadows ~= nil then
+                lighting.GlobalShadows = originalShadows
+                originalShadows = nil
+            end
+            for effect in pairs(disabled) do
+                if effect.Parent then effect.Enabled = true end
+            end
+            table.clear(disabled)
+        end
+    end
+
+    local function icon(parent,image)
+        return make("ImageLabel",parent,{
+            Image=image, Position=px(12,9), Size=px(20,20),
+            BackgroundTransparency=1, ImageColor3=white
+        })
+    end
+    local speakerPath = "rbxasset://textures/ui/VoiceChat/SpeakerNew/"
+    local speaker
+    local soundsButton = switch(settings,198,"sounds","Звуки меню",nil,function(enabled)
+        if speaker then speaker.Image = speakerPath..(enabled and "Unmuted40.png" or "Muted.png") end
+    end)
+    speaker = icon(soundsButton,speakerPath.."Unmuted40.png")
+    local optimizationButton = switch(settings,242,"optimizations","Optimizations",setOptimizations)
+    icon(optimizationButton,"rbxasset://textures/ui/Gear.png")
+    gui.Destroying:Connect(function() setOptimizations(false) end)
+end
+
 local movementInput
 do
     local CLIMB_SPEED = 22
@@ -932,7 +1020,10 @@ Input.InputBegan:Connect(function(i,processed)
         end
     end
     if i.KeyCode==Enum.KeyCode.RightShift then
-        if main.Visible or not Input:GetFocusedTextBox() then toggle() end
+        if main.Visible or not Input:GetFocusedTextBox() then
+            playGuiSound(main.Visible and "off" or "on")
+            toggle()
+        end
         return
     end
 end)
