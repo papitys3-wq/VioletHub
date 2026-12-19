@@ -27,9 +27,7 @@ local english = {
     ["Активные функции · перетащи"] = "Active features · drag to move",
     ["Уведомления"] = "Notifications",
     ["Активные функции"] = "Active features",
-    ["Перетаскивай HUD при открытом меню.\nEsc сбрасывает выбранный бинд."] = "Drag the HUD while the menu is open.\nEsc clears the selected bind.",
     ["Автонаводка"] = "Aim assist",
-    ["ПКМ на кнопке — настройки удержания, дальности и FOV."] = "Right-click to configure the hold bind, range, and FOV.",
     ["Радиус круга"] = "Circle radius",
     ["Обычный"] = "Normal",
     ["Агрессивный"] = "Aggressive",
@@ -38,7 +36,6 @@ local english = {
     ["Удержание наводки"] = "Aim hold",
     ["ESP   /   Ник · HP · Дистанция"] = "ESP   /   Name · HP · Distance",
     ["Arrows   /   Стрелки у прицела"] = "Arrows   /   Target direction",
-    ["ПКМ по Target ESP — выбор стиля.\nArrows · Зелёные стрелки для игроков из Friends."] = "Right-click Target ESP to choose a style.\nArrows · Green arrows mark players on your friends list.",
     ["Квадрат"] = "Square",
     ["Призраки"] = "Ghosts",
     ["Введите ник игрока..."] = "Enter a Roblox username...",
@@ -50,15 +47,12 @@ local english = {
     ["Игрок добавлен в друзья!"] = "Player added to friends!",
     ["Удалён @"] = "Removed @",
     ["Пример · "] = "Preview · ",
-    ["Spider · Назначь кнопку и держи её у стены.\nDouble Jump · Нажми пробел ещё раз в воздухе."] = "Spider · Assign a bind and hold it by a wall.\nDouble Jump · Press Space again in the air.",
     ["Пробел используется для прыжка"] = "Space is reserved for jumping",
     ["Занято: "] = "Already bound: ",
     [" — включено"] = " — enabled",
     [" — выключено"] = " — disabled",
     ["Цвет темы"] = "Theme color",
     ["Язык меню"] = "Menu language",
-    ["ПКМ на Speed Legit — выбор прибавки"] = "Right-click Speed Legit to choose a bonus",
-    ["Прибавка к скорости"] = "Speed bonus",
     ["Звуки меню"] = "Menu sounds",
 }
 local function translate(text)
@@ -161,8 +155,32 @@ box("Frame",sidebar,20,80,130,1,nil,purple).BackgroundTransparency=.65
 caption(sidebar,21,92,130,20,"MENU",11,muted)
 caption(sidebar,20,311,145,20,"by zvp7j2",13,purple)
 caption(sidebar,20,332,145,20,"by 3DFlow79",13,muted)
-local title=caption(main,193,12,340,40,"Combat",23)
+local title=caption(main,193,7,340,28,"Combat",23)
 title.Font=Enum.Font.GothamBold
+local featureHint=caption(main,193,34,345,29,"",11,muted)
+local hoveredFeature
+local hints = {
+    aim={"Наводит на цель. ПКМ открывает настройки.","Tracks a target. Right-click for settings."},
+    glow={"Подсвечивает игроков.","Highlights players."},
+    esp={"Показывает ник, HP и дистанцию.","Shows names, HP, and distance."},
+    targetEsp={"Отмечает цель. ПКМ меняет стиль.","Marks the target. Right-click to change the style."},
+    arrows={"Показывает направление на игроков.","Points toward other players."},
+    mark={"Показывает ник, FPS и пинг.","Shows your name, FPS, and ping."},
+    notes={"Показывает уведомления меню.","Shows menu notifications."},
+    list={"Перечисляет включённые функции.","Lists enabled features."},
+    targetHud={"Показывает аватар и HP цели.","Shows the target's avatar and HP."},
+    spider={"Позволяет лезть по стене при удержании бинда.","Climb walls while holding the bind."},
+    doubleJump={"Повторный пробел в воздухе даёт второй прыжок.","Press Space again in midair to double jump."},
+    speed={"Увеличивает скорость. ПКМ меняет прибавку.","Increases speed. Right-click to choose a bonus."},
+    jumpCircle={"Рисует расширяющееся кольцо на месте прыжка.","Draws an expanding ring where you jump."},
+    sprint={"Ускоряет бег, пока удерживаешь бинд.","Run faster while holding the bind."},
+    sounds={"Включает звуки кнопок и переключателей.","Enables button and toggle sounds."},
+    optimizations={"Отключает тени и часть эффектов.","Disables shadows and some effects."}
+}
+local function showFeatureHint(key)
+    hoveredFeature=key
+    featureHint.Text=key and hints[key][language=="en" and 2 or 1] or ""
+end
 title.Active=true
 local drag, origin, start
 title.InputBegan:Connect(function(i)
@@ -210,6 +228,7 @@ close.MouseLeave:Connect(function() animate(close,{BackgroundColor3=panel}) end)
 local selectedTab = "Combat"
 local function selectTab(name)
     selectedTab=name
+    showFeatureHint(nil)
     localize(title,"Text",name)
     for key,page in pairs(pages) do
         page.Visible=key==name
@@ -311,7 +330,7 @@ local function refreshHud()
     active.Visible=options.list
     alertsHandle.Visible=main.Visible and options.notes
     local lines={}
-    for _,k in ipairs({"aim","esp","glow","targetEsp","arrows","spider","doubleJump","speed","optimizations"}) do
+    for _,k in ipairs({"aim","esp","glow","targetEsp","arrows","spider","doubleJump","speed","jumpCircle","sprint","optimizations"}) do
         if options[k] then table.insert(lines,translate(names[k])..(binds[k] and " ["..binds[k].Name.."]" or "")) end
     end
     active.Text=#lines==0 and main.Visible and translate("Активные функции · перетащи") or table.concat(lines,"\n")
@@ -322,6 +341,7 @@ end
 main:GetPropertyChangedSignal("Visible"):Connect(function()
     binding=nil
     hudDrag=nil
+    showFeatureHint(nil)
     refreshHud()
 end)
 local function switch(page,y,key,label,onChanged,drawIcon)
@@ -344,6 +364,12 @@ local function switch(page,y,key,label,onChanged,drawIcon)
     buttons[key]=button(page,280,y,100,"[NONE]",function() binding=key refreshHud() end)
     buttons[key].TextScaled=true
     make("UITextSizeConstraint",buttons[key],{MaxTextSize=13})
+    for _,control in ipairs({b,buttons[key]}) do
+        control.MouseEnter:Connect(function() showFeatureHint(key) end)
+        control.MouseLeave:Connect(function()
+            if hoveredFeature==key then showFeatureHint(nil) end
+        end)
+    end
     drawSwitches[key]=draw
     draw()
     return b
@@ -352,10 +378,8 @@ switch(pages.HUD,0,"mark","Watermark")
 switch(pages.HUD,48,"notes","Уведомления")
 switch(pages.HUD,96,"list","Активные функции")
 switch(pages.HUD,144,"targetHud","Target HUD")
-box("TextLabel",pages.HUD,0,190,380,66,"Перетаскивай HUD при открытом меню.\nEsc сбрасывает выбранный бинд.")
 local combat=pages.Combat
 local aimButton=switch(combat,0,"aim","Автонаводка")
-box("TextLabel",combat,0,45,380,34,"ПКМ на кнопке — настройки удержания, дальности и FOV.")
 local popup=box("Frame",combat,0,84,380,196,nil,side)
 popup.Visible=false
 aimButton.MouseButton2Click:Connect(function()
@@ -417,7 +441,6 @@ centerDot.Position=UDim2.fromScale(.5,.5)
 switch(pages.Visual,0,"glow","Red Glow")
 switch(pages.Visual,48,"esp","ESP   /   Ник · HP · Дистанция")
 switch(pages.Visual,144,"arrows","Arrows   /   Стрелки у прицела")
-box("TextLabel",pages.Visual,0,196,380,60,"ПКМ по Target ESP — выбор стиля.\nArrows · Зелёные стрелки для игроков из Friends.")
 local fp=pages.Friends
 local field=box("TextBox",fp,0,0,275,42,"",panel)
 localize(field,"PlaceholderText","Введите ник игрока...")
@@ -887,13 +910,13 @@ switch(pages.Movement,0,"spider","Spider")
 switch(pages.Movement,48,"doubleJump","Double Jump")
 local speedBonus = 5.5
 local speedButton = switch(pages.Movement,96,"speed","Speed Legit")
-box("TextLabel",pages.Movement,0,145,380,66,
-    "Spider · Назначь кнопку и держи её у стены.\nDouble Jump · Нажми пробел ещё раз в воздухе.")
-box("TextLabel",pages.Movement,0,214,380,34,"ПКМ на Speed Legit — выбор прибавки")
+switch(pages.Movement,144,"jumpCircle","Jump Circle")
+switch(pages.Movement,192,"sprint","Sprint")
+binds.sprint = Enum.KeyCode.LeftControl
+refreshHud()
 do
-    local speedPopup = box("Frame",pages.Movement,0,144,380,110,nil,side)
+    local speedPopup = box("Frame",pages.Movement,0,231,380,51,nil,side)
     speedPopup.Visible = false
-    box("TextLabel",speedPopup,0,8,380,32,"Прибавка к скорости")
     local choices = {}
     local function drawSpeedChoices()
         for bonus,control in pairs(choices) do
@@ -901,7 +924,7 @@ do
         end
     end
     for index,bonus in ipairs({2.5,5.5}) do
-        choices[bonus] = button(speedPopup,15+(index-1)*180,50,170,"",function()
+        choices[bonus] = button(speedPopup,15+(index-1)*180,6,170,"",function()
             speedBonus = bonus
             drawSpeedChoices()
         end)
@@ -939,6 +962,7 @@ do
             selectTab(selectedTab)
             for _,draw in pairs(drawSwitches) do draw() end
             updateAimSettings()
+            showFeatureHint(hoveredFeature)
             refreshSettings()
         end)
         swatch.Size = px(42,42)
@@ -1034,12 +1058,47 @@ do
     local CLIMB_SPEED = 22
     local WALL_REACH = 3.5
     local DOUBLE_JUMP_SPEED = 50
-    local spiderHeld, jumped, usedDoubleJump = nil, false, false
+    local SPRINT_BONUS = 8
+    local spiderHeld, sprintHeld
+    local jumped, usedDoubleJump = false, false
     local humanoid, root, stateConnection
     local baseWalkSpeed, boostedWalkSpeed
+    local debris = game:GetService("Debris")
     local wallRay = RaycastParams.new()
     wallRay.FilterType = Enum.RaycastFilterType.Exclude
     wallRay.RespectCanCollide = true
+
+    local function jumpRing()
+        local hit = workspace:Raycast(root.Position,Vector3.new(0,-8,0),wallRay)
+        if not hit then return end
+        local ring = Instance.new("Folder")
+        ring.Name = "VioletJumpCircle"
+        local normal = hit.Normal
+        local tangent = normal:Cross(Vector3.xAxis).Unit
+        if math.abs(normal.X) > .9 then tangent = normal:Cross(Vector3.zAxis).Unit end
+        local bitangent = tangent:Cross(normal)
+        local center = hit.Position+normal*.075
+        local duration = .62
+        local segments = 28
+        for index=1,segments do
+            local angle = index*2*math.pi/segments
+            local radial = tangent*math.cos(angle)+bitangent*math.sin(angle)
+            local function segmentPose(radius)
+                local position = center+radial*radius
+                return CFrame.lookAt(position,position+radial,normal)
+            end
+            local segment = make("Part",ring,{
+                Anchored=true, CanCollide=false, CanTouch=false, CanQuery=false,
+                CastShadow=false, Material=Enum.Material.Neon, Color=purple,
+                Transparency=.12, Size=Vector3.new(.23,.05,.12), CFrame=segmentPose(.85)
+            })
+            tweens:Create(segment,TweenInfo.new(duration,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{
+                CFrame=segmentPose(4.6), Size=Vector3.new(1.05,.05,.15), Transparency=1
+            }):Play()
+        end
+        ring.Parent = workspace
+        debris:AddItem(ring,duration+.08)
+    end
 
     local function restoreWalkSpeed()
         if humanoid and boostedWalkSpeed and humanoid.WalkSpeed == boostedWalkSpeed then
@@ -1055,11 +1114,12 @@ do
         if stateConnection then stateConnection:Disconnect() end
         restoreWalkSpeed()
         humanoid, root = newHumanoid, newRoot
-        spiderHeld, jumped, usedDoubleJump = nil, false, false
+        spiderHeld, sprintHeld, jumped, usedDoubleJump = nil, nil, false, false
         wallRay.FilterDescendantsInstances = {character}
         stateConnection = humanoid.StateChanged:Connect(function(_, state)
             if state == Enum.HumanoidStateType.Jumping then
                 jumped = true
+                if options.jumpCircle then jumpRing() end
             elseif state == Enum.HumanoidStateType.Landed
                 or state == Enum.HumanoidStateType.Running
                 or state == Enum.HumanoidStateType.Swimming
@@ -1082,6 +1142,10 @@ do
             spiderHeld = input
             return true
         end
+        if options.sprint and code == binds.sprint then
+            sprintHeld = input
+            return true
+        end
         if code == Enum.KeyCode.Space and options.doubleJump and canMove()
             and jumped and not usedDoubleJump and humanoid.FloorMaterial == Enum.Material.Air then
             usedDoubleJump = true
@@ -1093,14 +1157,20 @@ do
 
     Input.InputEnded:Connect(function(input)
         if input == spiderHeld then spiderHeld = nil end
+        if input == sprintHeld then sprintHeld = nil end
     end)
-    Input.WindowFocusReleased:Connect(function() spiderHeld = nil end)
+    Input.WindowFocusReleased:Connect(function() spiderHeld, sprintHeld = nil, nil end)
+    main:GetPropertyChangedSignal("Visible"):Connect(function()
+        if main.Visible then spiderHeld, sprintHeld = nil, nil end
+    end)
     Run.PreSimulation:Connect(function()
-        if options.speed and canMove() then
+        local sprinting = options.sprint and sprintHeld and not Input:GetFocusedTextBox()
+        local bonus = sprinting and SPRINT_BONUS or (options.speed and speedBonus or 0)
+        if bonus>0 and canMove() then
             if humanoid.WalkSpeed ~= boostedWalkSpeed then
                 baseWalkSpeed = humanoid.WalkSpeed
             end
-            boostedWalkSpeed = baseWalkSpeed > 0 and baseWalkSpeed+speedBonus or baseWalkSpeed
+            boostedWalkSpeed = baseWalkSpeed > 0 and baseWalkSpeed+bonus or baseWalkSpeed
             if humanoid.WalkSpeed ~= boostedWalkSpeed then
                 humanoid.WalkSpeed = boostedWalkSpeed
             end
@@ -1123,7 +1193,7 @@ Input.InputBegan:Connect(function(i,processed)
         local code
         if i.UserInputType==Enum.UserInputType.Keyboard then
             code=i.KeyCode
-        elseif (binding=="aimHold" or binding=="spider") and mouseButtons[i.UserInputType] then
+        elseif (binding=="aimHold" or binding=="spider" or binding=="sprint") and mouseButtons[i.UserInputType] then
             code=i.UserInputType
         else
             return
@@ -1145,7 +1215,7 @@ Input.InputBegan:Connect(function(i,processed)
     if not processed and not Input:GetFocusedTextBox() then
         if not main.Visible and movementInput(i) then return end
         for key,b in pairs(binds) do
-            if key~="spider" and actions[key] and b==i.KeyCode then actions[key]() return end
+            if key~="spider" and key~="sprint" and actions[key] and b==i.KeyCode then actions[key]() return end
         end
     end
     if i.KeyCode==Enum.KeyCode.RightShift then
