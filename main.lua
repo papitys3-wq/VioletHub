@@ -614,8 +614,16 @@ end
 local drawGhosts
 do
     local TRAILS = 3
-    local POINTS_PER_TRAIL = 32
+    local POINTS_PER_TRAIL = 28
     local layer, trails
+    local function disk(parent,diameter,zIndex)
+        local frame = make("Frame",parent,{
+            AnchorPoint=Vector2.new(.5,.5), Position=UDim2.fromScale(.5,.5),
+            Size=UDim2.fromScale(diameter,diameter), BorderSizePixel=0, ZIndex=zIndex
+        })
+        make("UICorner",frame,{CornerRadius=UDim.new(1,0)})
+        return frame
+    end
     local function createGhosts()
         layer = make("Frame",gui,{
             Name="TargetGhosts", Size=UDim2.fromScale(1,1),
@@ -625,11 +633,14 @@ do
         for strand=1,TRAILS do
             local points = {}
             for index=1,POINTS_PER_TRAIL do
-                points[index] = make("ImageLabel",layer,{
-                    Image="rbxasset://textures/ui/VR/notifier_glow.png",
+                local point = make("Frame",layer,{
                     AnchorPoint=Vector2.new(.5,.5), BackgroundTransparency=1,
-                    Visible=false, ZIndex=2
+                    Visible=false
                 })
+                points[index] = {
+                    point=point, halo=disk(point,1,2), glow=disk(point,.72,3),
+                    core=disk(point,.43,4)
+                }
             end
             trails[strand] = points
         end
@@ -655,14 +666,18 @@ do
                 local height = .51+.7*math.sin(angle*2-sample*.65)
                 local world = center+Vector3.new(orbit*math.cos(angle),height,orbit*math.sin(angle))
                 local point,onScreen = camera:WorldToScreenPoint(world)
-                sprite.Visible = onScreen
+                sprite.point.Visible = onScreen
                 if onScreen then
-                    local fade = 1-offset/POINTS_PER_TRAIL
-                    local size = math.clamp(camera.ViewportSize.Y*.58/point.Z,10,92)*(.1+.9*fade)
-                    sprite.Position = px(point.X,point.Y)
-                    sprite.Size = px(size,size)
-                    sprite.ImageColor3 = color
-                    sprite.ImageTransparency = 1-(offset == 0 and 1 or .74*fade*fade)
+                    local fade = 1-offset/(POINTS_PER_TRAIL-1)
+                    local size = math.clamp(camera.ViewportSize.Y*.88/point.Z,24,106)*(.23+.77*fade)
+                    sprite.point.Position = px(point.X,point.Y)
+                    sprite.point.Size = px(size,size)
+                    sprite.halo.BackgroundColor3 = color
+                    sprite.glow.BackgroundColor3 = color
+                    sprite.core.BackgroundColor3 = color:Lerp(white,.18)
+                    sprite.halo.BackgroundTransparency = 1-(.035+.15*fade)
+                    sprite.glow.BackgroundTransparency = 1-(.06+.34*fade)
+                    sprite.core.BackgroundTransparency = 1-(.085+.915*fade^1.8)
                 end
             end
         end
