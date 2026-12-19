@@ -55,7 +55,8 @@ local english = {
     [" — выключено"] = " — disabled",
     ["Цвет темы"] = "Theme color",
     ["Язык меню"] = "Menu language",
-    ["Скорость +2,5"] = "Speed +2.5",
+    ["ПКМ на Speed Legit — выбор прибавки"] = "Right-click Speed Legit to choose a bonus",
+    ["Прибавка к скорости"] = "Speed bonus",
     ["Звуки меню"] = "Menu sounds",
 }
 local function translate(text)
@@ -94,7 +95,7 @@ local gui = make("ScreenGui", me:WaitForChild("PlayerGui"), {
 local playGuiSound
 do
     local sound = make("Sound",gui,{
-        Name="VioletGuiSound", SoundId="rbxasset://sounds/volume_slider.ogg", Volume=.35
+        Name="VioletGuiSound", SoundId="rbxasset://sounds/volume_slider.ogg", Volume=.85
     })
     playGuiSound = function(kind)
         if not options.sounds then
@@ -781,10 +782,34 @@ Run:BindToRenderStep("VioletAim",Enum.RenderPriority.Last.Value+1,function(dt)
 end)
 switch(pages.Movement,0,"spider","Spider")
 switch(pages.Movement,48,"doubleJump","Double Jump")
-switch(pages.Movement,96,"speed","Speed Legit")
+local speedBonus = 5.5
+local speedButton = switch(pages.Movement,96,"speed","Speed Legit")
 box("TextLabel",pages.Movement,0,145,380,66,
     "Spider · Назначь кнопку и держи её у стены.\nDouble Jump · Нажми пробел ещё раз в воздухе.")
-box("TextLabel",pages.Movement,0,214,380,34,"Скорость +2,5")
+box("TextLabel",pages.Movement,0,214,380,34,"ПКМ на Speed Legit — выбор прибавки")
+do
+    local speedPopup = box("Frame",pages.Movement,0,144,380,110,nil,side)
+    speedPopup.Visible = false
+    box("TextLabel",speedPopup,0,8,380,32,"Прибавка к скорости")
+    local choices = {}
+    local function drawSpeedChoices()
+        for bonus,control in pairs(choices) do
+            control.Text = string.format("+%.1f%s",bonus,bonus == speedBonus and "  ✓" or "")
+        end
+    end
+    for index,bonus in ipairs({2.5,5.5}) do
+        choices[bonus] = button(speedPopup,15+(index-1)*180,50,170,"",function()
+            speedBonus = bonus
+            drawSpeedChoices()
+        end)
+        localized[choices[bonus]] = nil
+    end
+    drawSpeedChoices()
+    speedButton.MouseButton2Click:Connect(function()
+        speedPopup.Visible = not speedPopup.Visible
+        playGuiSound(speedPopup.Visible and "on" or "off")
+    end)
+end
 
 do
     local settings = pages.Settings
@@ -906,7 +931,6 @@ do
     local CLIMB_SPEED = 22
     local WALL_REACH = 3.5
     local DOUBLE_JUMP_SPEED = 50
-    local SPEED_BONUS = 2.5
     local spiderHeld, jumped, usedDoubleJump = nil, false, false
     local humanoid, root, stateConnection
     local baseWalkSpeed, boostedWalkSpeed
@@ -972,7 +996,9 @@ do
         if options.speed and canMove() then
             if humanoid.WalkSpeed ~= boostedWalkSpeed then
                 baseWalkSpeed = humanoid.WalkSpeed
-                boostedWalkSpeed = baseWalkSpeed > 0 and baseWalkSpeed+SPEED_BONUS or baseWalkSpeed
+            end
+            boostedWalkSpeed = baseWalkSpeed > 0 and baseWalkSpeed+speedBonus or baseWalkSpeed
+            if humanoid.WalkSpeed ~= boostedWalkSpeed then
                 humanoid.WalkSpeed = boostedWalkSpeed
             end
         elseif boostedWalkSpeed then
