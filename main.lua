@@ -3,14 +3,15 @@
 local Players = game:GetService("Players")
 local Run = game:GetService("RunService")
 local Input = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
 local me = Players.LocalPlayer
 local friends, tabs, pages = {}, {}, {}
 local options = {aim=false, glow=false, esp=false, sounds=true}
 local aimMode, fovRadius = "Normal", 120
 local aimRange, maxRange = 30, 1000
 local rgb, px = Color3.fromRGB, UDim2.fromOffset
-local purple, panel, white = rgb(155,95,255), rgb(29,28,43), rgb(242,240,255)
-local muted,side,red=rgb(150,145,175),rgb(21,20,32),rgb(255,85,110)
+local purple, panel, white = rgb(155,95,255), rgb(34,30,51), rgb(247,243,255)
+local muted,side,red=rgb(177,168,201),rgb(24,20,37),rgb(255,85,110)
 local tweens=game:GetService("TweenService")
 local language = "ru"
 local russian = {
@@ -70,8 +71,10 @@ local function applyAccent(object, property)
     accentProperties[object] = property
     object[property] = purple
 end
-local function animate(obj,props)
-    tweens:Create(obj,TweenInfo.new(.2,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),props):Play()
+local function animate(obj,props,duration)
+    local tween=tweens:Create(obj,TweenInfo.new(duration or .2,Enum.EasingStyle.Cubic,Enum.EasingDirection.Out),props)
+    tween:Play()
+    return tween
 end
 
 local function make(class, parent, props)
@@ -87,7 +90,7 @@ local function make(class, parent, props)
     return obj
 end
 local gui = make("ScreenGui", me:WaitForChild("PlayerGui"), {
-    Name="VioletHub", ResetOnSpawn=false, DisplayOrder=20
+    Name="VioletHub", ResetOnSpawn=false, DisplayOrder=20, ZIndexBehavior=Enum.ZIndexBehavior.Sibling
 })
 local playGuiSound
 do
@@ -121,112 +124,61 @@ end
 local function button(parent,x,y,w,text,fn,handlesSound)
     local b = box("TextButton",parent,x,y,w,38,text,panel)
     b.Font=Enum.Font.GothamBold
+    b.AutoButtonColor=false
+    local outline=make("UIStroke",b,{
+        Color=white,Transparency=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+    })
+    local press=make("UIScale",b,{})
+    local function drawState()
+        local state=b.GuiState
+        local pressed=state==Enum.GuiState.Press
+        local focused=state==Enum.GuiState.Hover or GuiService.SelectedObject==b
+        animate(outline,{Transparency=pressed and .25 or focused and .52 or 1},.14)
+        if not GuiService.ReducedMotionEnabled then
+            animate(press,{Scale=pressed and .975 or 1},.15)
+        end
+    end
+    b:GetPropertyChangedSignal("GuiState"):Connect(drawState)
+    b.SelectionGained:Connect(drawState)
+    b.SelectionLost:Connect(drawState)
     b.Activated:Connect(function()
         if not handlesSound then playGuiSound() end
         fn()
     end)
     return b
 end
-local main = box("Frame",gui,0,0,590,370,nil,rgb(15,15,23))
+local main = box("CanvasGroup",gui,0,0,590,370,nil,rgb(17,14,28))
 main.UICorner.CornerRadius=UDim.new(0,16)
-main.ClipsDescendants=true
 main.AnchorPoint = Vector2.new(.5,.5)
 main.Position = UDim2.fromScale(.5,.5)
 main.Active = true
 make("UIStroke",main,{Color=purple,Thickness=1,Transparency=.4})
 do
-    local garland=make("Frame",gui,{
-        Name="Garland", Size=px(590,36), BackgroundTransparency=1, ZIndex=5,
+    local ribbon=box("Frame",main,0,0,590,2,nil,purple)
+    ribbon.Name="HeaderLight"
+    ribbon.ZIndex=3
+    local glint=make("UIGradient",ribbon,{
+        Color=ColorSequence.new(rgb(128,96,173),white),
+        Transparency=NumberSequence.new({
+            NumberSequenceKeypoint.new(0,.8),NumberSequenceKeypoint.new(.45,.22),
+            NumberSequenceKeypoint.new(.65,0),NumberSequenceKeypoint.new(1,.85),
+        }),
     })
-    local garlandScale=make("UIScale",garland,{})
-    local function alignGarland()
-        local position=main.AbsolutePosition-gui.AbsolutePosition
-        local scaleFactor=main.AbsoluteSize.X/590
-        garlandScale.Scale=scaleFactor
-        garland.Position=px(position.X,math.max(0,position.Y-29*scaleFactor))
-        garland.Visible=main.Visible
-    end
-    for _,property in ipairs({"AbsolutePosition","AbsoluteSize","Visible"}) do
-        main:GetPropertyChangedSignal(property):Connect(alignGarland)
-    end
-    gui:GetPropertyChangedSignal("AbsolutePosition"):Connect(alignGarland)
-    alignGarland()
-    local colors={rgb(255,114,144),rgb(255,210,125),rgb(117,229,182),rgb(139,174,255)}
-    local function cablePoint(index)
-        local sag=math.sin(math.pi*(index%12)/12)
-        return Vector2.new(16+558*index/48,5+17*sag)
-    end
-    for index=1,48 do
-        local from,to=cablePoint(index-1),cablePoint(index)
-        local delta=to-from
-        local middle=(from+to)/2
-        make("Frame",garland,{
-            AnchorPoint=Vector2.new(.5,.5), Position=px(middle.X,middle.Y),
-            Size=px(delta.Magnitude+1,2), Rotation=math.deg(math.atan2(delta.Y,delta.X)),
-            BorderSizePixel=0, BackgroundColor3=rgb(111,132,126), ZIndex=5,
-        })
-    end
-    for index=1,24 do
-        local point=cablePoint(index*2-1)
-        local color=colors[(index-1)%#colors+1]
-        local halo=box("Frame",garland,0,0,22,22,nil,color)
-        halo.AnchorPoint=Vector2.new(.5,.5)
-        halo.Position=px(point.X,point.Y+5)
-        halo.BackgroundTransparency=.83
-        halo.ZIndex=6
-        local bulb=box("Frame",halo,0,0,9,12,nil,color)
-        bulb.AnchorPoint=Vector2.new(.5,.5)
-        bulb.Position=UDim2.fromScale(.5,.5)
-        bulb.ZIndex=7
-        if index%4==0 or index%4==1 then
-            halo.BackgroundTransparency=.74
-            bulb.BackgroundTransparency=.08
-        else
-            bulb.BackgroundTransparency=.96
-            local speed=.22+(index%5)*.13
-            local pause=.35+(index%7)*.26
-            local blink=TweenInfo.new(speed,Enum.EasingStyle.Sine,
-                Enum.EasingDirection.InOut,-1,true,pause)
-            tweens:Create(halo,blink,{BackgroundTransparency=.58}):Play()
-            tweens:Create(bulb,blink,{BackgroundTransparency=.03}):Play()
-        end
-    end
-end
-do
-    local snow=make("Frame",main,{
-        Name="Snow", Size=UDim2.fromScale(1,1), BackgroundTransparency=1, ZIndex=4,
+    local sweep=tweens:Create(glint,TweenInfo.new(3.2,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{
+        Offset=Vector2.new(.32,0),
     })
-    local random=Random.new()
-    local flakes={}
-    for index=1,28 do
-        local size=random:NextNumber(2,4.5)
-        local dot=box("Frame",snow,0,0,size,size,nil,white)
-        dot.AnchorPoint=Vector2.new(.5,.5)
-        dot.UICorner.CornerRadius=UDim.new(1,0)
-        dot.BackgroundTransparency=1
-        dot.ZIndex=4
-        flakes[index]={
-            dot=dot, x=random:NextNumber(10,580), y=random:NextNumber(-30,370),
-            speed=random:NextNumber(16,35), phase=random:NextNumber(0,math.pi*2),
-        }
+    local function updateLight()
+        sweep:Cancel()
+        glint.Offset=Vector2.new(-.24,0)
+        if main.Visible and main.Interactable and not GuiService.ReducedMotionEnabled then sweep:Play() end
     end
-    local animation=Run.RenderStepped:Connect(function(dt)
-        if not main.Visible then return end
-        dt=math.min(dt,.1)
-        for _,flake in ipairs(flakes) do
-            flake.y=flake.y+flake.speed*dt
-            flake.phase=flake.phase+dt
-            if flake.y>=370 then
-                flake.y=random:NextNumber(-45,-8)
-                flake.x=random:NextNumber(10,580)
-            end
-            flake.dot.Position=px(flake.x+6*math.sin(flake.phase),flake.y)
-            local fadeIn=math.clamp(flake.y/22,0,1)
-            local fadeOut=math.clamp((370-flake.y)/64,0,1)
-            flake.dot.BackgroundTransparency=1-.4*fadeIn*fadeOut
-        end
+    main:GetPropertyChangedSignal("Interactable"):Connect(updateLight)
+    local preference=GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(updateLight)
+    main.Destroying:Connect(function()
+        preference:Disconnect()
+        sweep:Destroy()
     end)
-    snow.Destroying:Connect(function() animation:Disconnect() end)
+    updateLight()
 end
 local scale = make("UIScale",main,{})
 local function resize()
@@ -244,6 +196,7 @@ local function caption(parent,x,y,w,h,text,size,color)
 end
 local sidebar=box("Frame",main,0,0,170,370,nil,side)
 sidebar.UICorner.CornerRadius=UDim.new(0,0)
+make("UIGradient",sidebar,{Color=ColorSequence.new(white,rgb(159,151,184)),Rotation=90})
 caption(sidebar,20,17,150,30,"VIOLET",24,purple).Font=Enum.Font.GothamBlack
 caption(sidebar,21,47,145,20,"H U B   /   V 3 . 0",11,muted)
 box("Frame",sidebar,20,80,130,1,nil,purple).BackgroundTransparency=.65
@@ -252,8 +205,9 @@ caption(sidebar,20,311,145,20,"by zvp7j2",13,purple)
 caption(sidebar,20,332,145,20,"by 3DFlow79",13,muted)
 local title=caption(main,193,7,340,28,"Combat",23)
 title.Font=Enum.Font.GothamBold
-local featureHint=caption(main,193,34,345,29,"",11,muted)
-local hoveredFeature
+local hintBar=box("Frame",main,190,35,345,25,nil,panel)
+local featureHint=caption(hintBar,9,0,327,25,"",11,muted)
+local hoveredFeature, hintOwner
 local hints = {
     aim={"Наводит на цель. ПКМ открывает настройки.","Tracks a target. Right-click for settings."},
     glow={"Подсвечивает игроков.","Highlights players."},
@@ -271,16 +225,77 @@ local hints = {
     jumpCircle={"Рисует расширяющееся кольцо на месте прыжка.","Draws an expanding ring where you jump."},
     sprint={"Показывает удержание штатной кнопки бега Shift.","Shows when the game's sprint key, Shift, is held."},
     sounds={"Включает звуки кнопок и переключателей.","Enables button and toggle sounds."},
-    optimizations={"Отключает тени и часть эффектов.","Disables shadows and some effects."}
+    optimizations={"Отключает тени и часть эффектов.","Disables shadows and some effects."},
+    theme={"Меняет акцентный цвет меню.","Changes the menu accent color."},
+    language={"Меняет язык меню и подсказок.","Changes the language of the menu and hints."},
+    friends={"Введи ник, чтобы добавить игрока в список.","Enter a username to add a player to the list."},
+    remove={"Удаляет игрока из списка.","Removes the player from the list."},
+    mode={"Меняет режим наводки.","Changes the aim mode."},
+    radius={"Меняет размер круга вокруг прицела.","Changes the circle size around the crosshair."},
+    range={"Задаёт максимальную дальность.","Sets the maximum range."},
+    aimHold={"Назначает кнопку удержания. Esc сбрасывает.","Sets the hold button. Esc clears it."},
+    aimThroughWalls={"Разрешает выбирать цели за препятствиями.","Allows selecting targets behind obstacles."},
+    speedChoice={"Задаёт прибавку к скорости.","Sets the movement speed bonus."},
+    targetStyle={"Меняет вид отметки цели.","Changes the appearance of the target marker."},
+    close={"Сворачивает меню. Открыть снова можно клавишей «-».","Hides the menu. Press minus to reopen it."},
+    default={"Наведи на кнопку, чтобы узнать, что она делает.","Hover over a control to see what it does."},
 }
 local function showFeatureHint(key)
     hoveredFeature=key
-    featureHint.Text=key and hints[key][language=="en" and 2 or 1] or ""
+    local text=hints[key or "default"][language=="en" and 2 or 1]
+    if featureHint.Text==text then return end
+    featureHint.Text=text
+    featureHint.TextTransparency=.7
+    animate(featureHint,{TextTransparency=0},.17)
+end
+local function bindHint(control,key)
+    local function show()
+        hintOwner=control
+        showFeatureHint(key)
+    end
+    local function clear()
+        if hintOwner==control then
+            hintOwner=nil
+            showFeatureHint(nil)
+        end
+    end
+    control.MouseEnter:Connect(show)
+    control.MouseLeave:Connect(clear)
+    control.SelectionGained:Connect(show)
+    control.SelectionLost:Connect(clear)
+    control.Destroying:Connect(clear)
+    if control:IsA("GuiButton") then
+        control.Activated:Connect(function(input)
+            if input and input.UserInputType==Enum.UserInputType.Touch then show() end
+        end)
+    end
+    if control:IsA("TextBox") then
+        control.Focused:Connect(show)
+        control.FocusLost:Connect(clear)
+    end
+end
+local function transitionPopup(popup)
+    local resting=popup.Position
+    local expanded=false
+    popup.Visible=false
+    popup.Interactable=false
+    return function()
+        expanded=not expanded
+        local restingOffset=GuiService.ReducedMotionEnabled and resting or resting+px(0,7)
+        if expanded and not popup.Visible then popup.Position=restingOffset end
+        popup.Visible=true
+        popup.Interactable=expanded
+        local tween=animate(popup,{Position=expanded and resting or restingOffset},.19)
+        tween.Completed:Once(function(state)
+            if state==Enum.PlaybackState.Completed and not expanded then popup.Visible=false end
+        end)
+        return expanded
+    end
 end
 title.Active=true
 local drag, origin, start
 title.InputBegan:Connect(function(i)
-    if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+    if main.Interactable and (i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch) then
         drag,origin,start=i,i.Position,main.AbsolutePosition+main.AbsoluteSize/2
     end
 end)
@@ -296,16 +311,26 @@ end)
 Input.InputEnded:Connect(function(i) if i==drag then drag=nil end end)
 local open
 local function toggle()
-    main.Visible=not main.Visible
-    open.Visible=not main.Visible
+    local opening=not main.Interactable
     drag=nil
-    if main.Visible then
+    hintOwner=nil
+    showFeatureHint(nil)
+    if opening and not main.Visible then
         main.Position=UDim2.fromScale(.5,.5)
+        main.GroupTransparency=1
         resize()
-        local full=scale.Scale
-        scale.Scale=full*.85
-        animate(scale,{Scale=full})
     end
+    main.Interactable=opening
+    main.Visible=true
+    open.Visible=not opening
+    if not opening and not GuiService.ReducedMotionEnabled then
+        open.Position=UDim2.new(0,8,.5,-24)
+        animate(open,{Position=UDim2.new(0,15,.5,-24)},.22)
+    end
+    local tween=animate(main,{GroupTransparency=opening and 0 or 1},opening and .26 or .18)
+    tween.Completed:Once(function(state)
+        if state==Enum.PlaybackState.Completed and not main.Interactable then main.Visible=false end
+    end)
 end
 open=button(gui,15,0,48,"V",toggle)
 open.Position=UDim2.new(0,15,.5,-24)
@@ -318,18 +343,26 @@ open.Visible=false
 local close=button(main,542,16,32,"×",toggle)
 close.Size=px(32,32)
 close.TextSize=23
-close.AutoButtonColor=false
 close.MouseEnter:Connect(function() animate(close,{BackgroundColor3=red}) end)
 close.MouseLeave:Connect(function() animate(close,{BackgroundColor3=panel}) end)
-local selectedTab = "Combat"
+bindHint(close,"close")
+local selectedTab
 local function selectTab(name)
+    local changed=selectedTab~=name
     selectedTab=name
-    showFeatureHint(nil)
+    if changed then
+        hintOwner=nil
+        showFeatureHint(nil)
+    end
     localize(title,"Text",name)
     for key,page in pairs(pages) do
         page.Visible=key==name
+        if page.Visible and changed then
+            page.Position=px(GuiService.ReducedMotionEnabled and 190 or 198,65)
+            animate(page,{Position=px(190,65)},.22)
+        end
         animate(tabs[key],{BackgroundColor3=page.Visible and purple or side,
-            TextColor3=page.Visible and white or muted})
+            TextColor3=page.Visible and side or muted})
     end
 end
 for i,name in ipairs({"Combat","Visual","Friends","HUD","Movement","Settings"}) do
@@ -338,7 +371,6 @@ for i,name in ipairs({"Combat","Visual","Friends","HUD","Movement","Settings"}) 
     local tab=button(sidebar,14,115+(i-1)*32,142,name,function() selectTab(name) end)
     tabs[name]=tab
     tab.Size=px(142,29)
-    tab.AutoButtonColor=false
     tab.MouseEnter:Connect(function()
         if not page.Visible then animate(tab,{BackgroundColor3=panel,TextColor3=white}) end
     end)
@@ -408,7 +440,14 @@ Input.WindowFocusReleased:Connect(function() hudDrag=nil end)
 local function notify(msg,force)
     if not options.notes and not force then return end
     local toast=box("TextLabel",toastStack,0,0,300,40,msg,panel)
-    task.delay(2.5,function() toast:Destroy() end)
+    toast.BackgroundTransparency,toast.TextTransparency=1,1
+    animate(toast,{BackgroundTransparency=0,TextTransparency=0},.22)
+    task.delay(2.5,function()
+        if not toast.Parent then return end
+        animate(toast,{BackgroundTransparency=1,TextTransparency=1},.2).Completed:Once(function()
+            toast:Destroy()
+        end)
+    end)
 end
 local frames,last=0,os.clock()
 Run.RenderStepped:Connect(function()
@@ -447,7 +486,7 @@ local function switch(page,y,key,label,onChanged,drawIcon,fixedKeyLabel)
     names[key]=label
     local function draw()
         b.Text=translate(label)..(options[key] and "   ·   ON" or "   ·   OFF")
-        b.BackgroundColor3=options[key] and purple or panel
+        animate(b,{BackgroundColor3=options[key] and purple or panel,TextColor3=options[key] and side or white})
         if drawIcon then drawIcon(options[key]) end
         refreshHud()
     end
@@ -468,12 +507,8 @@ local function switch(page,y,key,label,onChanged,drawIcon,fixedKeyLabel)
         keyControl.TextScaled=true
         make("UITextSizeConstraint",keyControl,{MaxTextSize=13})
     end
-    for _,control in ipairs({b,keyControl}) do
-        control.MouseEnter:Connect(function() showFeatureHint(key) end)
-        control.MouseLeave:Connect(function()
-            if hoveredFeature==key then showFeatureHint(nil) end
-        end)
-    end
+    bindHint(b,key)
+    bindHint(keyControl,key)
     drawSwitches[key]=draw
     draw()
     return b
@@ -485,16 +520,15 @@ switch(pages.HUD,144,"targetHud","Target HUD")
 local combat=pages.Combat
 local aimButton=switch(combat,0,"aim","Автонаводка")
 local popup=box("Frame",combat,0,56,380,228,nil,side)
-popup.Visible=false
+local toggleAimPopup=transitionPopup(popup)
 aimButton.MouseButton2Click:Connect(function()
-    popup.Visible=not popup.Visible
-    playGuiSound(popup.Visible and "on" or "off")
+    playGuiSound(toggleAimPopup() and "on" or "off")
 end)
 local modeButtons={}
 local radiusText
 local function updateAimSettings()
     for mode,b in pairs(modeButtons) do
-        b.BackgroundColor3=mode==aimMode and purple or panel
+        animate(b,{BackgroundColor3=mode==aimMode and purple or panel,TextColor3=mode==aimMode and side or white})
     end
     radiusText.Text=translate("Радиус круга").."   "..fovRadius.." px"
 end
@@ -504,17 +538,19 @@ for i,mode in ipairs({"Normal","Aggressive","FOV","Rage"}) do
         aimMode=mode
         updateAimSettings()
     end)
+    bindHint(modeButtons[mode],"mode")
 end
 radiusText=box("TextLabel",popup,65,56,250,38,"")
 local function changeRadius(delta)
     fovRadius=math.clamp(fovRadius+delta,40,360)
     updateAimSettings()
 end
-button(popup,8,56,55,"−",function() changeRadius(-20) end)
-button(popup,317,56,55,"+",function() changeRadius(20) end)
+bindHint(button(popup,8,56,55,"−",function() changeRadius(-20) end),"radius")
+bindHint(button(popup,317,56,55,"+",function() changeRadius(20) end),"radius")
 box("TextLabel",popup,65,101,105,38,"Дальность")
 local rangeText=box("TextBox",popup,173,101,137,38,"30",panel)
 rangeText.PlaceholderText="1–1000"
+bindHint(rangeText,"range")
 local function adjustRange(delta)
     aimRange=math.clamp(aimRange+delta,1,maxRange)
     rangeText.Text=tostring(aimRange)
@@ -523,8 +559,8 @@ rangeText.FocusLost:Connect(function()
     local value=tonumber(rangeText.Text)
     adjustRange(value and math.round(value)-aimRange or 0)
 end)
-button(popup,8,101,55,"−",function() adjustRange(-1) end)
-button(popup,317,101,55,"+",function() adjustRange(1) end)
+bindHint(button(popup,8,101,55,"−",function() adjustRange(-1) end),"range")
+bindHint(button(popup,317,101,55,"+",function() adjustRange(1) end),"range")
 box("TextLabel",popup,8,144,236,38,"Удержание наводки · Esc сбрасывает")
 names.aimHold="Удержание наводки"
 buttons.aimHold=button(popup,244,144,128,"[NONE]",function()
@@ -532,6 +568,7 @@ buttons.aimHold=button(popup,244,144,128,"[NONE]",function()
     refreshHud()
 end)
 buttons.aimHold.TextScaled=true
+bindHint(buttons.aimHold,"aimHold")
 make("UITextSizeConstraint",buttons.aimHold,{MaxTextSize=13})
 do
     local label="Наведение сквозь стены"
@@ -541,12 +578,16 @@ do
         localize(wallToggle,"Text",label)
         localized[wallToggle].suffix=suffix
         wallToggle.Text=wallToggle.Text..suffix
-        wallToggle.BackgroundColor3=options.aimThroughWalls and purple or panel
+        animate(wallToggle,{
+            BackgroundColor3=options.aimThroughWalls and purple or panel,
+            TextColor3=options.aimThroughWalls and side or white,
+        })
     end
     wallToggle=button(popup,8,184,364,label,function()
         options.aimThroughWalls=not options.aimThroughWalls
         drawWallToggle()
     end)
+    bindHint(wallToggle,"aimThroughWalls")
     drawWallToggle()
 end
 updateAimSettings()
@@ -568,7 +609,12 @@ local field=box("TextBox",fp,0,0,275,42,"",panel)
 localize(field,"PlaceholderText","Введите ник игрока...")
 field.PlaceholderColor3=muted
 field.ClearTextOnFocus=false
-make("UIStroke",field,{Color=purple,Transparency=.6,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+bindHint(field,"friends")
+do
+    local edge=make("UIStroke",field,{Color=purple,Transparency=.6,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+    field.Focused:Connect(function() animate(edge,{Transparency=.14}) end)
+    field.FocusLost:Connect(function() animate(edge,{Transparency=.6}) end)
+end
 local info=caption(fp,0,46,380,30,"Друзья исключены из функций до выхода из игры.",12,muted)
 local counter=caption(fp,0,78,380,22,"FRIENDS  /  0",12,purple)
 local function recount()
@@ -626,8 +672,10 @@ local function add()
     remove.TextSize=12
     remove.TextColor3=red
     remove.BackgroundColor3=rgb(65,29,45)
+    bindHint(remove,"remove")
 end
 addButton=button(fp,285,0,95,"+ Add",add)
+bindHint(addButton,"friends")
 applyAccent(addButton,"BackgroundColor3")
 addButton.Size=px(95,42)
 field.FocusLost:Connect(function(enter) if enter then add() end end)
@@ -729,22 +777,22 @@ local targetStyle = "square"
 local targetEspButton = switch(pages.Visual,80,"targetEsp","Target ESP")
 do
     local stylePicker = box("Frame",pages.Visual,0,240,380,45,nil,side)
-    stylePicker.Visible = false
+    local toggleStylePicker=transitionPopup(stylePicker)
     local styleRings = {}
     for index,choice in ipairs({{"square","Квадрат"},{"ghosts","Призраки"}}) do
         local style,label = choice[1],choice[2]
         local control = button(stylePicker,10+(index-1)*180,3,175,label,function()
             targetStyle = style
-            for key,ring in pairs(styleRings) do ring.Enabled = key == style end
+            for key,ring in pairs(styleRings) do animate(ring,{Transparency=key==style and 0 or 1}) end
         end)
+        bindHint(control,"targetStyle")
         styleRings[style] = make("UIStroke",control,{
             Color=purple, Thickness=2, ApplyStrokeMode=Enum.ApplyStrokeMode.Border,
-            Enabled=style == targetStyle
+            Transparency=style==targetStyle and 0 or 1
         })
     end
     targetEspButton.MouseButton2Click:Connect(function()
-        stylePicker.Visible = not stylePicker.Visible
-        playGuiSound(stylePicker.Visible and "on" or "off")
+        playGuiSound(toggleStylePicker() and "on" or "off")
     end)
 end
 local function createMarker()
@@ -1069,11 +1117,13 @@ local speedButton = switch(pages.Movement,96,"speed","Speed Legit")
 switch(pages.Movement,144,"sprint","Sprint",nil,nil,"[Shift]")
 do
     local speedPopup = box("Frame",pages.Movement,0,192,380,51,nil,side)
-    speedPopup.Visible = false
+    local toggleSpeedPopup=transitionPopup(speedPopup)
     local choices = {}
     local function drawSpeedChoices()
         for bonus,control in pairs(choices) do
             control.Text = string.format("+%.1f%s",bonus,bonus == speedBonus and "  ✓" or "")
+            animate(control,{BackgroundColor3=bonus==speedBonus and purple or panel,
+                TextColor3=bonus==speedBonus and side or white})
         end
     end
     for index,bonus in ipairs({2.5,5.5}) do
@@ -1081,12 +1131,12 @@ do
             speedBonus = bonus
             drawSpeedChoices()
         end)
+        bindHint(choices[bonus],"speedChoice")
         localized[choices[bonus]] = nil
     end
     drawSpeedChoices()
     speedButton.MouseButton2Click:Connect(function()
-        speedPopup.Visible = not speedPopup.Visible
-        playGuiSound(speedPopup.Visible and "on" or "off")
+        playGuiSound(toggleSpeedPopup() and "on" or "off")
     end)
 end
 
@@ -1101,10 +1151,11 @@ do
 
     local function refreshSettings()
         for index,color in ipairs(palette) do
-            themeRings[index].Transparency = purple == color and 0 or .8
+            animate(themeRings[index],{Transparency=purple==color and 0 or .8})
         end
         for code,control in pairs(languageButtons) do
-            control.BackgroundColor3 = code == language and purple or panel
+            animate(control,{BackgroundColor3=code==language and purple or panel,
+                TextColor3=code==language and side or white})
         end
     end
 
@@ -1118,8 +1169,8 @@ do
             showFeatureHint(hoveredFeature)
             refreshSettings()
         end)
+        bindHint(swatch,"theme")
         swatch.Size = px(42,42)
-        swatch.AutoButtonColor = false
         swatch.BackgroundColor3 = color
         swatch.UICorner.CornerRadius = UDim.new(1,0)
         themeRings[index] = make("UIStroke",swatch,{
@@ -1137,8 +1188,10 @@ do
             end
             for _,draw in pairs(drawSwitches) do draw() end
             updateAimSettings()
+            showFeatureHint(hoveredFeature)
             refreshSettings()
         end)
+        bindHint(languageButtons[code],"language")
     end
     refreshSettings()
 end
@@ -1344,6 +1397,15 @@ do
 end
 
 Input.InputBegan:Connect(function(i,processed)
+    if i.KeyCode==Enum.KeyCode.RightShift or (i.KeyCode==Enum.KeyCode.Minus and not processed) then
+        if not Input:GetFocusedTextBox() then
+            binding=nil
+            refreshHud()
+            playGuiSound(main.Interactable and "off" or "on")
+            toggle()
+        end
+        return
+    end
     if binding then
         local code
         if i.UserInputType==Enum.UserInputType.Keyboard then
@@ -1353,7 +1415,7 @@ Input.InputBegan:Connect(function(i,processed)
         else
             return
         end
-        if code==Enum.KeyCode.Unknown or code==Enum.KeyCode.RightShift then return end
+        if code==Enum.KeyCode.Unknown or code==Enum.KeyCode.Minus then return end
         if code==Enum.KeyCode.Space then notify(translate("Пробел используется для прыжка"),true) return end
         if code==Enum.KeyCode.Escape or code==Enum.KeyCode.Backspace then
             binds[binding]=nil
@@ -1372,12 +1434,5 @@ Input.InputBegan:Connect(function(i,processed)
         for key,b in pairs(binds) do
             if key~="spider" and actions[key] and b==i.KeyCode then actions[key]() return end
         end
-    end
-    if i.KeyCode==Enum.KeyCode.RightShift then
-        if main.Visible or not Input:GetFocusedTextBox() then
-            playGuiSound(main.Visible and "off" or "on")
-            toggle()
-        end
-        return
     end
 end)
