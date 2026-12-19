@@ -127,48 +127,6 @@ local function button(parent,x,y,w,text,fn,handlesSound)
     end)
     return b
 end
-local function requestLicense()
-    local gate=box("Frame",gui,0,0,320,176,nil,side)
-    gate.AnchorPoint=Vector2.new(.5,.5)
-    gate.Position=UDim2.fromScale(.5,.5)
-    local heading=box("TextLabel",gate,12,8,296,30,"Ключ VioletHub")
-    heading.Font=Enum.Font.GothamBold
-    local field=box("TextBox",gate,12,44,296,34,"",panel)
-    field.PlaceholderText="VH-…"
-    local status=box("TextLabel",gate,12,124,296,44,"")
-    local deadline
-    local busy=false
-    local messages={
-        invalid="Неверный ключ",
-        expired="Срок действия ключа истёк",
-        limited="Подожди пару секунд",
-        unavailable="Сервер ключей недоступен",
-    }
-    button(gate,12,82,296,"Активировать",function()
-        if busy or deadline then return end
-        local key=field.Text:match("^%s*(.-)%s*$"):upper()
-        if key=="" then status.Text="Введи ключ" return end
-        busy=true
-        status.Text="Проверяю ключ…"
-        local remote=game:GetService("ReplicatedStorage"):FindFirstChild("VioletLicense")
-        local ok,result=false,nil
-        if remote and remote:IsA("RemoteFunction") then
-            ok,result=pcall(function() return remote:InvokeServer(key) end)
-        end
-        if ok and type(result)=="table" and type(result.remaining)=="number" and result.remaining>0 then
-            deadline=time()+result.remaining
-        else
-            status.Text=(ok and type(result)=="table" and messages[result.error]) or messages.unavailable
-        end
-        busy=false
-    end)
-    repeat task.wait() until deadline or not gui.Parent
-    gate:Destroy()
-    return deadline
-end
-local licenseDeadline=requestLicense()
-if not licenseDeadline then return end
-
 local main = box("Frame",gui,0,0,590,370,nil,rgb(15,15,23))
 main.UICorner.CornerRadius=UDim.new(0,16)
 main.ClipsDescendants=true
@@ -244,7 +202,6 @@ end)
 Input.InputEnded:Connect(function(i) if i==drag then drag=nil end end)
 local open
 local function toggle()
-    if not licenseDeadline or time()>=licenseDeadline then return end
     main.Visible=not main.Visible
     open.Visible=not main.Visible
     drag=nil
@@ -1293,7 +1250,6 @@ do
 end
 
 Input.InputBegan:Connect(function(i,processed)
-    if not licenseDeadline or time()>=licenseDeadline then return end
     if binding then
         local code
         if i.UserInputType==Enum.UserInputType.Keyboard then
@@ -1329,25 +1285,5 @@ Input.InputBegan:Connect(function(i,processed)
             toggle()
         end
         return
-    end
-end)
-task.spawn(function()
-    while gui.Parent and licenseDeadline do
-        task.wait(math.clamp(licenseDeadline-time(),0,1))
-        if time()>=licenseDeadline then
-            licenseDeadline=nil
-            main.Visible=false
-            open.Visible=false
-            binding=nil
-            for key,draw in pairs(drawSwitches) do
-                options[key]=false
-                draw()
-            end
-            licenseDeadline=requestLicense()
-            if licenseDeadline then
-                main.Visible=true
-                refreshHud()
-            end
-        end
     end
 end)
