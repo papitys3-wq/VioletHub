@@ -38,7 +38,9 @@ local english = {
     ["Удержание наводки"] = "Aim hold",
     ["ESP   /   Ник · HP · Дистанция"] = "ESP   /   Name · HP · Distance",
     ["Arrows   /   Стрелки у прицела"] = "Arrows   /   Target direction",
-    ["Target ESP · Уголки краснеют при потере HP.\nArrows · Зелёные стрелки для игроков из Friends."] = "Target ESP · Corners flash red when the target loses HP.\nArrows · Green arrows mark players on your friends list.",
+    ["ПКМ по Target ESP — выбор стиля.\nArrows · Зелёные стрелки для игроков из Friends."] = "Right-click Target ESP to choose a style.\nArrows · Green arrows mark players on your friends list.",
+    ["Квадрат"] = "Square",
+    ["Призраки"] = "Ghosts",
     ["Введите ник игрока..."] = "Enter a Roblox username...",
     ["Друзья исключены из функций до выхода из игры."] = "Friends are excluded from targeting for this session.",
     ["Введи ник аккаунта"] = "Enter a Roblox username",
@@ -415,7 +417,7 @@ centerDot.Position=UDim2.fromScale(.5,.5)
 switch(pages.Visual,0,"glow","Red Glow")
 switch(pages.Visual,48,"esp","ESP   /   Ник · HP · Дистанция")
 switch(pages.Visual,144,"arrows","Arrows   /   Стрелки у прицела")
-box("TextLabel",pages.Visual,0,196,380,60,"Target ESP · Уголки краснеют при потере HP.\nArrows · Зелёные стрелки для игроков из Friends.")
+box("TextLabel",pages.Visual,0,196,380,60,"ПКМ по Target ESP — выбор стиля.\nArrows · Зелёные стрелки для игроков из Friends.")
 local fp=pages.Friends
 local field=box("TextBox",fp,0,0,275,42,"",panel)
 localize(field,"PlaceholderText","Введите ник игрока...")
@@ -546,7 +548,28 @@ end
 local locked, lastMode
 local targetMarker, markedHead, lastHealth, hitTime
 local bars={}
-switch(pages.Visual,96,"targetEsp","Target ESP")
+local targetStyle = "square"
+local targetEspButton = switch(pages.Visual,96,"targetEsp","Target ESP")
+do
+    local stylePicker = box("Frame",pages.Visual,0,196,380,56,nil,side)
+    stylePicker.Visible = false
+    local styleRings = {}
+    for index,choice in ipairs({{"square","Квадрат"},{"ghosts","Призраки"}}) do
+        local style,label = choice[1],choice[2]
+        local control = button(stylePicker,10+(index-1)*180,9,175,label,function()
+            targetStyle = style
+            for key,ring in pairs(styleRings) do ring.Enabled = key == style end
+        end)
+        styleRings[style] = make("UIStroke",control,{
+            Color=purple, Thickness=2, ApplyStrokeMode=Enum.ApplyStrokeMode.Border,
+            Enabled=style == targetStyle
+        })
+    end
+    targetEspButton.MouseButton2Click:Connect(function()
+        stylePicker.Visible = not stylePicker.Visible
+        playGuiSound(stylePicker.Visible and "on" or "off")
+    end)
+end
 local function createMarker()
     targetMarker=box("Frame",gui,0,0,100,100)
     targetMarker.Name="TargetESP"
@@ -588,6 +611,64 @@ local function markerTarget()
     end
 end
 
+local drawGhosts
+do
+    local TRAILS = 3
+    local POINTS_PER_TRAIL = 32
+    local layer, trails
+    local function createGhosts()
+        layer = make("Frame",gui,{
+            Name="TargetGhosts", Size=UDim2.fromScale(1,1),
+            BackgroundTransparency=1
+        })
+        trails = {}
+        for strand=1,TRAILS do
+            local points = {}
+            for index=1,POINTS_PER_TRAIL do
+                points[index] = make("ImageLabel",layer,{
+                    Image="rbxasset://textures/ui/VR/notifier_glow.png",
+                    AnchorPoint=Vector2.new(.5,.5), BackgroundTransparency=1,
+                    Visible=false, ZIndex=2
+                })
+            end
+            trails[strand] = points
+        end
+    end
+
+    drawGhosts = function(camera,head,now,color)
+        if not camera or not head then
+            if layer then layer.Visible = false end
+            return
+        end
+        if not layer then createGhosts() end
+        layer.Visible = true
+        local body = head.Parent:FindFirstChild("HumanoidRootPart")
+        local center = body and body.Position or head.Position-Vector3.new(0,1.3,0)
+        local radius = body and math.clamp(body.Size.X*.85,1.2,3) or 1.7
+        for strand,points in ipairs(trails) do
+            local phase = (strand-1)*2*math.pi/TRAILS
+            for index,sprite in ipairs(points) do
+                local offset = POINTS_PER_TRAIL-index
+                local sample = now-offset*.015
+                local angle = sample*3.3+phase
+                local orbit = radius*(1.12+.09*math.sin(sample*3+strand))
+                local height = .51+.7*math.sin(angle*2-sample*.65)
+                local world = center+Vector3.new(orbit*math.cos(angle),height,orbit*math.sin(angle))
+                local point,onScreen = camera:WorldToScreenPoint(world)
+                sprite.Visible = onScreen
+                if onScreen then
+                    local fade = 1-offset/POINTS_PER_TRAIL
+                    local size = math.clamp(camera.ViewportSize.Y*.58/point.Z,10,92)*(.1+.9*fade)
+                    sprite.Position = px(point.X,point.Y)
+                    sprite.Size = px(size,size)
+                    sprite.ImageColor3 = color
+                    sprite.ImageTransparency = 1-(offset == 0 and 1 or .74*fade*fade)
+                end
+            end
+        end
+    end
+end
+
 Run:BindToRenderStep("VioletTargetEffects",Enum.RenderPriority.Last.Value+3,function()
     local now=os.clock()
     local root=me.Character and me.Character:FindFirstChild("HumanoidRootPart")
@@ -602,16 +683,23 @@ Run:BindToRenderStep("VioletTargetEffects",Enum.RenderPriority.Last.Value+3,func
     local camera=workspace.CurrentCamera
     if not head or not camera then
         if targetMarker then targetMarker.Visible=false end
+        drawGhosts()
         return
     end
-    if not targetMarker then createMarker() end
-    local point,visible=camera:WorldToScreenPoint(head.Position-Vector3.new(0,1.3,0))
-    targetMarker.Visible=visible
-    if not visible then return end
     if lastHealth and humanoid.Health<lastHealth then hitTime=now end
     lastHealth=humanoid.Health
     local pulse=hitTime and math.clamp(1-(now-hitTime)/.35,0,1) or 0
     local color=white:Lerp(red,pulse)
+    if targetStyle == "ghosts" then
+        if targetMarker then targetMarker.Visible = false end
+        drawGhosts(camera,head,now,color)
+        return
+    end
+    drawGhosts()
+    if not targetMarker then createMarker() end
+    local point,visible=camera:WorldToScreenPoint(head.Position-Vector3.new(0,1.3,0))
+    targetMarker.Visible=visible
+    if not visible then return end
     local scale=camera.ViewportSize.Y/(2*point.Z*math.tan(math.rad(camera.FieldOfView)/2))
     local size=math.clamp(2.4*scale,42,220)*(1+.045*math.sin(now*5)+pulse*.12)
     targetMarker.Position=px(point.X,point.Y)
