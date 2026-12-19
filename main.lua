@@ -221,7 +221,7 @@ local function refreshHud()
     active.Visible=options.list
     alertsHandle.Visible=main.Visible and options.notes
     local lines={}
-    for _,k in ipairs({"aim","esp","glow","targetEsp","spider","doubleJump"}) do
+    for _,k in ipairs({"aim","esp","glow","targetEsp","arrows","spider","doubleJump"}) do
         if options[k] then table.insert(lines,names[k]..(binds[k] and " ["..binds[k].Name.."]" or "")) end
     end
     active.Text=#lines==0 and main.Visible and "Активные функции · перетащи" or table.concat(lines,"\n")
@@ -319,7 +319,8 @@ centerDot.AnchorPoint=Vector2.new(.5,.5)
 centerDot.Position=UDim2.fromScale(.5,.5)
 switch(pages.Visual,0,"glow","Red Glow")
 switch(pages.Visual,48,"esp","ESP   /   Ник · HP · Дистанция")
-box("TextLabel",pages.Visual,0,146,380,60,"Target ESP · Светящиеся уголки до 1000 studs.\nПри потере здоровья цели они краснеют.")
+switch(pages.Visual,144,"arrows","Arrows   /   Стрелки у прицела")
+box("TextLabel",pages.Visual,0,196,380,60,"Target ESP · Уголки краснеют при потере HP.\nArrows · Зелёные стрелки для игроков из Friends.")
 local fp=pages.Friends
 local field=box("TextBox",fp,0,0,275,42,"",panel)
 field.PlaceholderText="Введите ник игрока..."
@@ -522,6 +523,67 @@ Run:BindToRenderStep("VioletTargetEffects",Enum.RenderPriority.Last.Value+3,func
     for _,bar in ipairs(bars) do bar.BackgroundColor3=color end
 end)
 local displayedUserId
+do
+    local GuiService = game:GetService("GuiService")
+    local arrows = {}
+    local friendColor = rgb(85,255,140)
+    local layer = make("Frame",gui,{
+        Name="PlayerArrows", Size=UDim2.fromScale(1,1),
+        BackgroundTransparency=1, Visible=false
+    })
+
+    Players.PlayerRemoving:Connect(function(player)
+        if arrows[player] then
+            arrows[player]:Destroy()
+            arrows[player] = nil
+        end
+    end)
+
+    Run:BindToRenderStep("VioletPlayerArrows",Enum.RenderPriority.Last.Value+4,function()
+        local camera = workspace.CurrentCamera
+        local character = me.Character
+        local origin = character and character:FindFirstChild("HumanoidRootPart")
+        layer.Visible = options.arrows == true and not main.Visible and camera ~= nil and origin ~= nil
+        if not layer.Visible then return end
+
+        local inset = GuiService:GetGuiInset()
+        local center = camera.ViewportSize/2-inset
+        local radius = math.clamp(camera.ViewportSize.Y*.11,42,100)
+        for _,player in ipairs(Players:GetPlayers()) do
+            if player == me then continue end
+            local other = player.Character
+            local root = other and other:FindFirstChild("HumanoidRootPart")
+            local humanoid = other and other:FindFirstChildOfClass("Humanoid")
+            local arrow = arrows[player]
+            local eligible = root and humanoid and humanoid.Health > 0
+                and (root.Position-origin.Position).Magnitude <= maxRange
+            if not eligible then
+                if arrow then arrow.Visible = false end
+                continue
+            end
+
+            if not arrow then
+                arrow = make("TextLabel",layer,{
+                    AnchorPoint=Vector2.new(.5,.5), Size=px(26,26),
+                    BackgroundTransparency=1, Text="▲", TextSize=22,
+                    Font=Enum.Font.GothamBold, TextStrokeTransparency=.25, ZIndex=2
+                })
+                arrows[player] = arrow
+            end
+            local relative = camera.CFrame:PointToObjectSpace(root.Position)
+            local direction = Vector2.new(relative.X,-relative.Y)
+            if direction.Magnitude < .05 or (relative.Z > 0 and math.abs(relative.X) < relative.Z*.08) then
+                direction = relative.Z > 0 and Vector2.new(0,1) or Vector2.new(0,-1)
+            end
+            local position = center + direction.Unit*radius
+            arrow.Position = px(position.X,position.Y)
+            arrow.Rotation = math.deg(math.atan2(direction.X,-direction.Y))
+            arrow.TextColor3 = friends[player.UserId] and friendColor or white
+            arrow.Visible = true
+        end
+    end)
+end
+
 Run:BindToRenderStep("VioletTargetHud",Enum.RenderPriority.Last.Value+2,function()
     local selected=main.Visible and me or locked
     local character=selected and selected.Character
