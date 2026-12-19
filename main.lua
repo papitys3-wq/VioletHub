@@ -201,8 +201,46 @@ caption(sidebar,20,17,150,30,"VIOLET",24,purple).Font=Enum.Font.GothamBlack
 caption(sidebar,21,47,145,20,"H U B   /   V 3 . 0",11,muted)
 box("Frame",sidebar,20,80,130,1,nil,purple).BackgroundTransparency=.65
 caption(sidebar,21,92,130,20,"MENU",11,muted)
-caption(sidebar,20,311,145,20,"by zvp7j2",13,purple)
-caption(sidebar,20,332,145,20,"by 3DFlow79",13,muted)
+do
+    local rainbow=ColorSequence.new({
+        ColorSequenceKeypoint.new(0,rgb(255,131,168)),
+        ColorSequenceKeypoint.new(.2,rgb(255,194,117)),
+        ColorSequenceKeypoint.new(.4,rgb(248,236,133)),
+        ColorSequenceKeypoint.new(.6,rgb(128,235,184)),
+        ColorSequenceKeypoint.new(.8,rgb(137,196,255)),
+        ColorSequenceKeypoint.new(1,rgb(205,154,255)),
+    })
+    local gradients,animations={},{}
+    for index,name in ipairs({"by zvp7j2","by 3DFlow79"}) do
+        local label=caption(sidebar,20,311+(index-1)*21,0,20,name,13,rgb(255,255,255))
+        label.Font=Enum.Font.GothamBold
+        label.TextWrapped=false
+        label.AutomaticSize=Enum.AutomaticSize.X
+        local gradient=make("UIGradient",label,{Color=rainbow})
+        gradients[index]=gradient
+        animations[index]=tweens:Create(gradient,TweenInfo.new(6,Enum.EasingStyle.Linear,
+            Enum.EasingDirection.InOut,-1),{Rotation=360})
+    end
+    local function updateCredits()
+        for index,animation in ipairs(animations) do
+            if GuiService.ReducedMotionEnabled then
+                animation:Cancel()
+                gradients[index].Rotation=0
+            elseif main.Visible then
+                animation:Play()
+            else
+                animation:Pause()
+            end
+        end
+    end
+    main:GetPropertyChangedSignal("Visible"):Connect(updateCredits)
+    local preference=GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(updateCredits)
+    main.Destroying:Connect(function()
+        preference:Disconnect()
+        for _,animation in ipairs(animations) do animation:Destroy() end
+    end)
+    updateCredits()
+end
 local title=caption(main,193,7,340,28,"Combat",23)
 title.Font=Enum.Font.GothamBold
 local hintBar=box("Frame",main,190,35,345,25,nil,panel)
