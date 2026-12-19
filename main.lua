@@ -202,44 +202,30 @@ caption(sidebar,21,47,145,20,"H U B   /   V 3 . 0",11,muted)
 box("Frame",sidebar,20,80,130,1,nil,purple).BackgroundTransparency=.65
 caption(sidebar,21,92,130,20,"MENU",11,muted)
 do
-    local rainbow=ColorSequence.new({
-        ColorSequenceKeypoint.new(0,rgb(255,131,168)),
-        ColorSequenceKeypoint.new(.2,rgb(255,194,117)),
-        ColorSequenceKeypoint.new(.4,rgb(248,236,133)),
-        ColorSequenceKeypoint.new(.6,rgb(128,235,184)),
-        ColorSequenceKeypoint.new(.8,rgb(137,196,255)),
-        ColorSequenceKeypoint.new(1,rgb(205,154,255)),
-    })
-    local gradients,animations={},{}
-    for index,name in ipairs({"by zvp7j2","by 3DFlow79"}) do
-        local label=caption(sidebar,20,311+(index-1)*21,0,20,name,13,rgb(255,255,255))
-        label.Font=Enum.Font.GothamBold
-        label.TextWrapped=false
-        label.AutomaticSize=Enum.AutomaticSize.X
-        local gradient=make("UIGradient",label,{Color=rainbow})
-        gradients[index]=gradient
-        animations[index]=tweens:Create(gradient,TweenInfo.new(6,Enum.EasingStyle.Linear,
-            Enum.EasingDirection.InOut,-1),{Rotation=360})
-    end
-    local function updateCredits()
-        for index,animation in ipairs(animations) do
-            if GuiService.ReducedMotionEnabled then
-                animation:Cancel()
-                gradients[index].Rotation=0
-            elseif main.Visible then
-                animation:Play()
-            else
-                animation:Pause()
-            end
+    local guiService=game:GetService("GuiService")
+    local first=caption(sidebar,20,311,145,20,"by zvp7j2",13,rgb(255,131,168))
+    local second=caption(sidebar,20,332,145,20,"by 3DFlow79",13,rgb(137,196,255))
+    first.Font,second.Font=Enum.Font.GothamBold,Enum.Font.GothamBold
+    local animation
+    local function updateAnimation()
+        if animation then
+            animation:Disconnect()
+            animation=nil
         end
+        if not main.Visible or guiService.ReducedMotionEnabled then return end
+        animation=Run.RenderStepped:Connect(function()
+            local hue=(os.clock()/5)%1
+            first.TextColor3=Color3.fromHSV(hue,.67,1)
+            second.TextColor3=Color3.fromHSV((hue+.45)%1,.67,1)
+        end)
     end
-    main:GetPropertyChangedSignal("Visible"):Connect(updateCredits)
-    local preference=GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(updateCredits)
+    main:GetPropertyChangedSignal("Visible"):Connect(updateAnimation)
+    local preference=guiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(updateAnimation)
     main.Destroying:Connect(function()
         preference:Disconnect()
-        for _,animation in ipairs(animations) do animation:Destroy() end
+        if animation then animation:Disconnect() end
     end)
-    updateCredits()
+    updateAnimation()
 end
 local title=caption(main,193,7,340,28,"Combat",23)
 title.Font=Enum.Font.GothamBold
