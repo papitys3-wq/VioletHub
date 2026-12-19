@@ -173,7 +173,7 @@ local hints = {
     doubleJump={"Повторный пробел в воздухе даёт второй прыжок.","Press Space again in midair to double jump."},
     speed={"Увеличивает скорость. ПКМ меняет прибавку.","Increases speed. Right-click to choose a bonus."},
     jumpCircle={"Рисует расширяющееся кольцо на месте прыжка.","Draws an expanding ring where you jump."},
-    sprint={"Ускоряет бег, пока удерживаешь бинд.","Run faster while holding the bind."},
+    sprint={"Показывает удержание штатной кнопки бега Shift.","Shows when the game's sprint key, Shift, is held."},
     sounds={"Включает звуки кнопок и переключателей.","Enables button and toggle sounds."},
     optimizations={"Отключает тени и часть эффектов.","Disables shadows and some effects."}
 }
@@ -325,14 +325,16 @@ Run.RenderStepped:Connect(function()
     mark.Text=string.format("by zvp7j2 | %s | %d FPS | %s ms",me.Name,math.round(frames/(now-last)),ok and tostring(ping) or "--")
     frames,last=0,now
 end)
+local nativeSprintHeld = false
 local function refreshHud()
     mark.Visible=options.mark
     active.Visible=options.list
     alertsHandle.Visible=main.Visible and options.notes
     local lines={}
-    for _,k in ipairs({"aim","esp","glow","targetEsp","arrows","spider","doubleJump","speed","jumpCircle","sprint","optimizations"}) do
+    for _,k in ipairs({"aim","esp","glow","targetEsp","arrows","spider","doubleJump","speed","jumpCircle","optimizations"}) do
         if options[k] then table.insert(lines,translate(names[k])..(binds[k] and " ["..binds[k].Name.."]" or "")) end
     end
+    if options.sprint and nativeSprintHeld then table.insert(lines,"Sprint [Shift]") end
     active.Text=#lines==0 and main.Visible and translate("Активные функции · перетащи") or table.concat(lines,"\n")
     for k,b in pairs(buttons) do
         b.Text=k==binding and "[...]" or (binds[k] and "["..binds[k].Name.."]" or "[NONE]")
@@ -344,7 +346,7 @@ main:GetPropertyChangedSignal("Visible"):Connect(function()
     showFeatureHint(nil)
     refreshHud()
 end)
-local function switch(page,y,key,label,onChanged,drawIcon)
+local function switch(page,y,key,label,onChanged,drawIcon,fixedKeyLabel)
     local b
     names[key]=label
     local function draw()
@@ -361,10 +363,16 @@ local function switch(page,y,key,label,onChanged,drawIcon)
         notify(translate(label)..translate(options[key] and " — включено" or " — выключено"),key=="notes")
     end
     b=button(page,0,y,275,label,actions[key],true)
-    buttons[key]=button(page,280,y,100,"[NONE]",function() binding=key refreshHud() end)
-    buttons[key].TextScaled=true
-    make("UITextSizeConstraint",buttons[key],{MaxTextSize=13})
-    for _,control in ipairs({b,buttons[key]}) do
+    local keyControl
+    if fixedKeyLabel then
+        keyControl=box("TextLabel",page,280,y,100,38,fixedKeyLabel,panel)
+    else
+        keyControl=button(page,280,y,100,"[NONE]",function() binding=key refreshHud() end)
+        buttons[key]=keyControl
+        keyControl.TextScaled=true
+        make("UITextSizeConstraint",keyControl,{MaxTextSize=13})
+    end
+    for _,control in ipairs({b,keyControl}) do
         control.MouseEnter:Connect(function() showFeatureHint(key) end)
         control.MouseLeave:Connect(function()
             if hoveredFeature==key then showFeatureHint(nil) end
@@ -911,9 +919,7 @@ switch(pages.Movement,48,"doubleJump","Double Jump")
 local speedBonus = 5.5
 local speedButton = switch(pages.Movement,96,"speed","Speed Legit")
 switch(pages.Movement,144,"jumpCircle","Jump Circle")
-switch(pages.Movement,192,"sprint","Sprint")
-binds.sprint = Enum.KeyCode.LeftControl
-refreshHud()
+switch(pages.Movement,192,"sprint","Sprint",nil,nil,"[Shift]")
 do
     local speedPopup = box("Frame",pages.Movement,0,231,380,51,nil,side)
     speedPopup.Visible = false
@@ -1058,8 +1064,7 @@ do
     local CLIMB_SPEED = 22
     local WALL_REACH = 3.5
     local DOUBLE_JUMP_SPEED = 50
-    local SPRINT_BONUS = 8
-    local spiderHeld, sprintHeld
+    local spiderHeld
     local jumped, usedDoubleJump = false, false
     local humanoid, root, stateConnection
     local baseWalkSpeed, boostedWalkSpeed
@@ -1114,7 +1119,7 @@ do
         if stateConnection then stateConnection:Disconnect() end
         restoreWalkSpeed()
         humanoid, root = newHumanoid, newRoot
-        spiderHeld, sprintHeld, jumped, usedDoubleJump = nil, nil, false, false
+        spiderHeld, jumped, usedDoubleJump = nil, false, false
         wallRay.FilterDescendantsInstances = {character}
         stateConnection = humanoid.StateChanged:Connect(function(_, state)
             if state == Enum.HumanoidStateType.Jumping then
@@ -1142,10 +1147,6 @@ do
             spiderHeld = input
             return true
         end
-        if options.sprint and code == binds.sprint then
-            sprintHeld = input
-            return true
-        end
         if code == Enum.KeyCode.Space and options.doubleJump and canMove()
             and jumped and not usedDoubleJump and humanoid.FloorMaterial == Enum.Material.Air then
             usedDoubleJump = true
@@ -1157,20 +1158,27 @@ do
 
     Input.InputEnded:Connect(function(input)
         if input == spiderHeld then spiderHeld = nil end
-        if input == sprintHeld then sprintHeld = nil end
     end)
-    Input.WindowFocusReleased:Connect(function() spiderHeld, sprintHeld = nil, nil end)
+    Input.WindowFocusReleased:Connect(function()
+        spiderHeld = nil
+        nativeSprintHeld = false
+        refreshHud()
+    end)
     main:GetPropertyChangedSignal("Visible"):Connect(function()
-        if main.Visible then spiderHeld, sprintHeld = nil, nil end
+        if main.Visible then spiderHeld = nil end
     end)
     Run.PreSimulation:Connect(function()
-        local sprinting = options.sprint and sprintHeld and not Input:GetFocusedTextBox()
-        local bonus = sprinting and SPRINT_BONUS or (options.speed and speedBonus or 0)
-        if bonus>0 and canMove() then
+        local shiftHeld = options.sprint == true and not main.Visible
+            and not Input:GetFocusedTextBox() and Input:IsKeyDown(Enum.KeyCode.LeftShift)
+        if shiftHeld ~= nativeSprintHeld then
+            nativeSprintHeld = shiftHeld
+            refreshHud()
+        end
+        if options.speed and canMove() then
             if humanoid.WalkSpeed ~= boostedWalkSpeed then
                 baseWalkSpeed = humanoid.WalkSpeed
             end
-            boostedWalkSpeed = baseWalkSpeed > 0 and baseWalkSpeed+bonus or baseWalkSpeed
+            boostedWalkSpeed = baseWalkSpeed > 0 and baseWalkSpeed+speedBonus or baseWalkSpeed
             if humanoid.WalkSpeed ~= boostedWalkSpeed then
                 humanoid.WalkSpeed = boostedWalkSpeed
             end
@@ -1193,7 +1201,7 @@ Input.InputBegan:Connect(function(i,processed)
         local code
         if i.UserInputType==Enum.UserInputType.Keyboard then
             code=i.KeyCode
-        elseif (binding=="aimHold" or binding=="spider" or binding=="sprint") and mouseButtons[i.UserInputType] then
+        elseif (binding=="aimHold" or binding=="spider") and mouseButtons[i.UserInputType] then
             code=i.UserInputType
         else
             return
@@ -1215,7 +1223,7 @@ Input.InputBegan:Connect(function(i,processed)
     if not processed and not Input:GetFocusedTextBox() then
         if not main.Visible and movementInput(i) then return end
         for key,b in pairs(binds) do
-            if key~="spider" and key~="sprint" and actions[key] and b==i.KeyCode then actions[key]() return end
+            if key~="spider" and actions[key] and b==i.KeyCode then actions[key]() return end
         end
     end
     if i.KeyCode==Enum.KeyCode.RightShift then
