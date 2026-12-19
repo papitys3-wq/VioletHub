@@ -1,0 +1,7 @@
+[build]
+command = "node -e \"const fs = require('node:fs'); fs.mkdirSync('generated-functions', {recursive:true}); fs.mkdirSync('public', {recursive:true}); fs.copyFileSync('violet-key.mjs', 'generated-functions/violet-key.mjs'); fs.writeFileSync('public/index.html', '<!doctype html><title>VioletHub</title><p>VioletHub license service</p>')\""
+publish = "public"
+functions = "generated-functions"
+
+[functions]
+node_bundler = "esbuild"

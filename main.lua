@@ -34,6 +34,7 @@ local english = {
     ["Дальность"] = "Range",
     ["Удержание наводки · Esc сбрасывает"] = "Aim hold bind · Esc clears",
     ["Удержание наводки"] = "Aim hold",
+    ["Наведение сквозь стены"] = "Aim through walls",
     ["ESP   /   Ник · HP · Дистанция"] = "ESP   /   Name · HP · Distance",
     ["Arrows   /   Стрелки у прицела"] = "Arrows   /   Target direction",
     ["Квадрат"] = "Square",
@@ -126,6 +127,48 @@ local function button(parent,x,y,w,text,fn,handlesSound)
     end)
     return b
 end
+local function requestLicense()
+    local gate=box("Frame",gui,0,0,320,176,nil,side)
+    gate.AnchorPoint=Vector2.new(.5,.5)
+    gate.Position=UDim2.fromScale(.5,.5)
+    local heading=box("TextLabel",gate,12,8,296,30,"Ключ VioletHub")
+    heading.Font=Enum.Font.GothamBold
+    local field=box("TextBox",gate,12,44,296,34,"",panel)
+    field.PlaceholderText="VH-…"
+    local status=box("TextLabel",gate,12,124,296,44,"")
+    local deadline
+    local busy=false
+    local messages={
+        invalid="Неверный ключ",
+        expired="Срок действия ключа истёк",
+        limited="Подожди пару секунд",
+        unavailable="Сервер ключей недоступен",
+    }
+    button(gate,12,82,296,"Активировать",function()
+        if busy or deadline then return end
+        local key=field.Text:match("^%s*(.-)%s*$"):upper()
+        if key=="" then status.Text="Введи ключ" return end
+        busy=true
+        status.Text="Проверяю ключ…"
+        local remote=game:GetService("ReplicatedStorage"):FindFirstChild("VioletLicense")
+        local ok,result=false,nil
+        if remote and remote:IsA("RemoteFunction") then
+            ok,result=pcall(function() return remote:InvokeServer(key) end)
+        end
+        if ok and type(result)=="table" and type(result.remaining)=="number" and result.remaining>0 then
+            deadline=time()+result.remaining
+        else
+            status.Text=(ok and type(result)=="table" and messages[result.error]) or messages.unavailable
+        end
+        busy=false
+    end)
+    repeat task.wait() until deadline or not gui.Parent
+    gate:Destroy()
+    return deadline
+end
+local licenseDeadline=requestLicense()
+if not licenseDeadline then return end
+
 local main = box("Frame",gui,0,0,590,370,nil,rgb(15,15,23))
 main.UICorner.CornerRadius=UDim.new(0,16)
 main.ClipsDescendants=true
@@ -163,6 +206,7 @@ local hints = {
     aim={"Наводит на цель. ПКМ открывает настройки.","Tracks a target. Right-click for settings."},
     glow={"Подсвечивает игроков.","Highlights players."},
     esp={"Показывает ник, HP и дистанцию.","Shows names, HP, and distance."},
+    hitbox={"Показывает границы частей тела игроков.","Shows the bounds of player body parts."},
     targetEsp={"Отмечает цель. ПКМ меняет стиль.","Marks the target. Right-click to change the style."},
     arrows={"Показывает направление на игроков.","Points toward other players."},
     mark={"Показывает ник, FPS и пинг.","Shows your name, FPS, and ping."},
@@ -200,6 +244,7 @@ end)
 Input.InputEnded:Connect(function(i) if i==drag then drag=nil end end)
 local open
 local function toggle()
+    if not licenseDeadline or time()>=licenseDeadline then return end
     main.Visible=not main.Visible
     open.Visible=not main.Visible
     drag=nil
@@ -388,7 +433,7 @@ switch(pages.HUD,96,"list","Активные функции")
 switch(pages.HUD,144,"targetHud","Target HUD")
 local combat=pages.Combat
 local aimButton=switch(combat,0,"aim","Автонаводка")
-local popup=box("Frame",combat,0,84,380,196,nil,side)
+local popup=box("Frame",combat,0,56,380,228,nil,side)
 popup.Visible=false
 aimButton.MouseButton2Click:Connect(function()
     popup.Visible=not popup.Visible
@@ -437,6 +482,22 @@ buttons.aimHold=button(popup,244,144,128,"[NONE]",function()
 end)
 buttons.aimHold.TextScaled=true
 make("UITextSizeConstraint",buttons.aimHold,{MaxTextSize=13})
+do
+    local label="Наведение сквозь стены"
+    local wallToggle
+    local function drawWallToggle()
+        local suffix=options.aimThroughWalls and "   ·   ON" or "   ·   OFF"
+        localize(wallToggle,"Text",label)
+        localized[wallToggle].suffix=suffix
+        wallToggle.Text=wallToggle.Text..suffix
+        wallToggle.BackgroundColor3=options.aimThroughWalls and purple or panel
+    end
+    wallToggle=button(popup,8,184,364,label,function()
+        options.aimThroughWalls=not options.aimThroughWalls
+        drawWallToggle()
+    end)
+    drawWallToggle()
+end
 updateAimSettings()
 local circle=make("Frame",gui,{
     AnchorPoint=Vector2.new(.5,.5), BackgroundTransparency=1, Visible=false
@@ -447,9 +508,10 @@ local centerDot=box("Frame",circle,0,0,4,4,nil,white)
 centerDot.AnchorPoint=Vector2.new(.5,.5)
 centerDot.Position=UDim2.fromScale(.5,.5)
 switch(pages.Visual,0,"glow","Red Glow")
-switch(pages.Visual,48,"esp","ESP   /   Ник · HP · Дистанция")
-switch(pages.Visual,144,"arrows","Arrows   /   Стрелки у прицела")
-switch(pages.Visual,192,"jumpCircle","Jump Circle")
+switch(pages.Visual,40,"esp","ESP   /   Ник · HP · Дистанция")
+switch(pages.Visual,120,"arrows","Arrows   /   Стрелки у прицела")
+switch(pages.Visual,160,"jumpCircle","Jump Circle")
+switch(pages.Visual,200,"hitbox","Hitbox")
 local fp=pages.Friends
 local field=box("TextBox",fp,0,0,275,42,"",panel)
 localize(field,"PlaceholderText","Введите ник игрока...")
@@ -557,9 +619,41 @@ local function visuals(p)
     local dist=root and math.round((head.Position-root.Position).Magnitude).." studs" or ""
     tag.TextLabel.Text="@"..p.Name.."\n"..math.ceil(h.Health).." HP   "..dist
 end
+local hitboxAdornments={}
+local function refreshHitboxes(players)
+    local visibleParts={}
+    if options.hitbox then
+        for _,p in ipairs(players) do
+            local head=target(p)
+            if head then
+                for _,part in ipairs(head.Parent:GetChildren()) do
+                    if part:IsA("BasePart") and part.Name~="HumanoidRootPart" then
+                        visibleParts[part]=true
+                        local adornment=hitboxAdornments[part]
+                        if not adornment then
+                            adornment=make("BoxHandleAdornment",gui,{
+                                Adornee=part,Color3=purple,Transparency=.7,
+                            })
+                            hitboxAdornments[part]=adornment
+                        end
+                        adornment.Size=part.Size
+                    end
+                end
+            end
+        end
+    end
+    for part,adornment in pairs(hitboxAdornments) do
+        if not visibleParts[part] then
+            adornment:Destroy()
+            hitboxAdornments[part]=nil
+        end
+    end
+end
 task.spawn(function()
     while gui.Parent do
-        for _,p in ipairs(Players:GetPlayers()) do visuals(p) end
+        local players=Players:GetPlayers()
+        for _,p in ipairs(players) do visuals(p) end
+        refreshHitboxes(players)
         task.wait(.15)
     end
 end)
@@ -581,14 +675,14 @@ local locked, lastMode
 local targetMarker, markedHead, lastHealth, hitTime
 local bars={}
 local targetStyle = "square"
-local targetEspButton = switch(pages.Visual,96,"targetEsp","Target ESP")
+local targetEspButton = switch(pages.Visual,80,"targetEsp","Target ESP")
 do
-    local stylePicker = box("Frame",pages.Visual,0,231,380,54,nil,side)
+    local stylePicker = box("Frame",pages.Visual,0,240,380,45,nil,side)
     stylePicker.Visible = false
     local styleRings = {}
     for index,choice in ipairs({{"square","Квадрат"},{"ghosts","Призраки"}}) do
         local style,label = choice[1],choice[2]
-        local control = button(stylePicker,10+(index-1)*180,9,175,label,function()
+        local control = button(stylePicker,10+(index-1)*180,3,175,label,function()
             targetStyle = style
             for key,ring in pairs(styleRings) do ring.Enabled = key == style end
         end)
@@ -886,7 +980,7 @@ Run:BindToRenderStep("VioletAim",Enum.RenderPriority.Last.Value+1,function(dt)
         if not head or (head.Position-root.Position).Magnitude>aimRange then return false end
         local delta=head.Position-pos
         if delta.Magnitude<.001 then return false end
-        if mode=="Rage" then return true end
+        if options.aimThroughWalls then return true end
         if not visible(eye,head) then return false end
         local hit=workspace:Raycast(pos,delta,params)
         return not hit or hit.Instance:IsDescendantOf(head.Parent)
@@ -1199,6 +1293,7 @@ do
 end
 
 Input.InputBegan:Connect(function(i,processed)
+    if not licenseDeadline or time()>=licenseDeadline then return end
     if binding then
         local code
         if i.UserInputType==Enum.UserInputType.Keyboard then
@@ -1234,5 +1329,25 @@ Input.InputBegan:Connect(function(i,processed)
             toggle()
         end
         return
+    end
+end)
+task.spawn(function()
+    while gui.Parent and licenseDeadline do
+        task.wait(math.clamp(licenseDeadline-time(),0,1))
+        if time()>=licenseDeadline then
+            licenseDeadline=nil
+            main.Visible=false
+            open.Visible=false
+            binding=nil
+            for key,draw in pairs(drawSwitches) do
+                options[key]=false
+                draw()
+            end
+            licenseDeadline=requestLicense()
+            if licenseDeadline then
+                main.Visible=true
+                refreshHud()
+            end
+        end
     end
 end)
