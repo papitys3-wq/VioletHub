@@ -12,13 +12,78 @@ local rgb, px = Color3.fromRGB, UDim2.fromOffset
 local purple, panel, white = rgb(155,95,255), rgb(29,28,43), rgb(242,240,255)
 local muted,side,red=rgb(150,145,175),rgb(21,20,32),rgb(255,85,110)
 local tweens=game:GetService("TweenService")
+local language = "ru"
+local russian = {
+    ["Combat"] = "Бой",
+    ["Visual"] = "Визуал",
+    ["Friends"] = "Друзья",
+    ["HUD"] = "Интерфейс",
+    ["Movement"] = "Движение",
+    ["Settings"] = "Настройки",
+    ["MENU"] = "МЕНЮ",
+}
+local english = {
+    ["Уведомления · перетащи"] = "Notifications · drag to move",
+    ["Активные функции · перетащи"] = "Active features · drag to move",
+    ["Уведомления"] = "Notifications",
+    ["Активные функции"] = "Active features",
+    ["Перетаскивай HUD при открытом меню.\nEsc сбрасывает выбранный бинд."] = "Drag the HUD while the menu is open.\nEsc clears the selected bind.",
+    ["Автонаводка"] = "Aim assist",
+    ["ПКМ на кнопке — настройки удержания, дальности и FOV."] = "Right-click to configure the hold bind, range, and FOV.",
+    ["Радиус круга"] = "Circle radius",
+    ["Обычный"] = "Normal",
+    ["Агрессивный"] = "Aggressive",
+    ["Дальность"] = "Range",
+    ["Удержание наводки · Esc сбрасывает"] = "Aim hold bind · Esc clears",
+    ["Удержание наводки"] = "Aim hold",
+    ["ESP   /   Ник · HP · Дистанция"] = "ESP   /   Name · HP · Distance",
+    ["Arrows   /   Стрелки у прицела"] = "Arrows   /   Target direction",
+    ["Target ESP · Уголки краснеют при потере HP.\nArrows · Зелёные стрелки для игроков из Friends."] = "Target ESP · Corners flash red when the target loses HP.\nArrows · Green arrows mark players on your friends list.",
+    ["Введите ник игрока..."] = "Enter a Roblox username...",
+    ["Друзья исключены из функций до выхода из игры."] = "Friends are excluded from targeting for this session.",
+    ["Введи ник аккаунта"] = "Enter a Roblox username",
+    ["Поиск…"] = "Searching…",
+    ["Не удалось найти игрока"] = "Player not found",
+    ["Уже исключён"] = "Already excluded",
+    ["Игрок добавлен в друзья!"] = "Player added to friends!",
+    ["Удалён @"] = "Removed @",
+    ["Пример · "] = "Preview · ",
+    ["Spider · Назначь кнопку и держи её у стены.\nDouble Jump · Нажми пробел ещё раз в воздухе."] = "Spider · Assign a bind and hold it by a wall.\nDouble Jump · Press Space again in the air.",
+    ["Пробел используется для прыжка"] = "Space is reserved for jumping",
+    ["Занято: "] = "Already bound: ",
+    [" — включено"] = " — enabled",
+    [" — выключено"] = " — disabled",
+    ["Цвет темы"] = "Theme color",
+    ["Язык меню"] = "Menu language",
+    ["Скорость +2,5"] = "Speed +2.5",
+}
+local function translate(text)
+    local dictionary = language == "en" and english or russian
+    return dictionary[text] or text
+end
+local localized = setmetatable({}, {__mode="k"})
+local function localize(object, property, source)
+    localized[object] = {property=property, source=source}
+    object[property] = translate(source)
+end
+local accentProperties = setmetatable({}, {__mode="k"})
+local function applyAccent(object, property)
+    accentProperties[object] = property
+    object[property] = purple
+end
 local function animate(obj,props)
     tweens:Create(obj,TweenInfo.new(.2,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),props):Play()
 end
 
 local function make(class, parent, props)
     local obj = Instance.new(class)
-    for k,v in pairs(props) do obj[k] = v end
+    for k,v in pairs(props) do
+        if typeof(v) == "Color3" and v == purple then
+            applyAccent(obj,k)
+        else
+            obj[k] = v
+        end
+    end
     obj.Parent = parent
     return obj
 end
@@ -31,7 +96,8 @@ local function box(class,parent,x,y,w,h,text,color)
         BackgroundColor3=color or panel, BackgroundTransparency=color and 0 or 1
     })
     if text then
-        obj.Text, obj.TextColor3, obj.TextSize = text,white,14
+        localize(obj,"Text",text)
+        obj.TextColor3, obj.TextSize = white,14
         obj.Font = Enum.Font.GothamMedium
         obj.TextWrapped = true
     end
@@ -61,7 +127,7 @@ resize()
 local function caption(parent,x,y,w,h,text,size,color)
     local label=box("TextLabel",parent,x,y,w,h,text)
     label.TextSize=size
-    label.TextColor3=color or white
+    if color == purple then applyAccent(label,"TextColor3") else label.TextColor3=color or white end
     label.TextXAlignment=Enum.TextXAlignment.Left
     return label
 end
@@ -110,7 +176,7 @@ open.Position=UDim2.new(0,15,.5,-24)
 open.Size=px(48,48)
 open.Font=Enum.Font.GothamBlack
 open.TextSize=24
-open.BackgroundColor3=purple
+applyAccent(open,"BackgroundColor3")
 make("UIStroke",open,{Color=white,Transparency=.65,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
 open.Visible=false
 local close=button(main,542,16,32,"×",toggle)
@@ -119,20 +185,22 @@ close.TextSize=23
 close.AutoButtonColor=false
 close.MouseEnter:Connect(function() animate(close,{BackgroundColor3=red}) end)
 close.MouseLeave:Connect(function() animate(close,{BackgroundColor3=panel}) end)
+local selectedTab = "Combat"
 local function selectTab(name)
-    title.Text=name
+    selectedTab=name
+    localize(title,"Text",name)
     for key,page in pairs(pages) do
         page.Visible=key==name
         animate(tabs[key],{BackgroundColor3=page.Visible and purple or side,
             TextColor3=page.Visible and white or muted})
     end
 end
-for i,name in ipairs({"Combat","Visual","Friends","HUD","Movement"}) do
+for i,name in ipairs({"Combat","Visual","Friends","HUD","Movement","Settings"}) do
     local page=box("Frame",main,190,65,380,285)
     pages[name]=page
-    local tab=button(sidebar,14,118+(i-1)*38,142,name,function() selectTab(name) end)
+    local tab=button(sidebar,14,115+(i-1)*32,142,name,function() selectTab(name) end)
     tabs[name]=tab
-    tab.Size=px(142,34)
+    tab.Size=px(142,29)
     tab.AutoButtonColor=false
     tab.MouseEnter:Connect(function()
         if not page.Visible then animate(tab,{BackgroundColor3=panel,TextColor3=white}) end
@@ -142,7 +210,7 @@ for i,name in ipairs({"Combat","Visual","Friends","HUD","Movement"}) do
     end)
 end
 selectTab("Combat")
-local binds,actions,buttons,names={},{},{},{}
+local binds,actions,buttons,names,drawSwitches={},{},{},{},{}
 local binding
 options.mark,options.notes,options.list=true,true,true
 local mark=box("TextLabel",gui,12,10,410,32,"by zvp7j2",side)
@@ -221,10 +289,10 @@ local function refreshHud()
     active.Visible=options.list
     alertsHandle.Visible=main.Visible and options.notes
     local lines={}
-    for _,k in ipairs({"aim","esp","glow","targetEsp","arrows","spider","doubleJump"}) do
-        if options[k] then table.insert(lines,names[k]..(binds[k] and " ["..binds[k].Name.."]" or "")) end
+    for _,k in ipairs({"aim","esp","glow","targetEsp","arrows","spider","doubleJump","speed"}) do
+        if options[k] then table.insert(lines,translate(names[k])..(binds[k] and " ["..binds[k].Name.."]" or "")) end
     end
-    active.Text=#lines==0 and main.Visible and "Активные функции · перетащи" or table.concat(lines,"\n")
+    active.Text=#lines==0 and main.Visible and translate("Активные функции · перетащи") or table.concat(lines,"\n")
     for k,b in pairs(buttons) do
         b.Text=k==binding and "[...]" or (binds[k] and "["..binds[k].Name.."]" or "[NONE]")
     end
@@ -238,19 +306,20 @@ local function switch(page,y,key,label)
     local b
     names[key]=label
     local function draw()
-        b.Text=label..(options[key] and "   ·   ON" or "   ·   OFF")
+        b.Text=translate(label)..(options[key] and "   ·   ON" or "   ·   OFF")
         b.BackgroundColor3=options[key] and purple or panel
         refreshHud()
     end
     actions[key]=function()
         options[key]=not options[key]
         draw()
-        notify(label..(options[key] and " — включено" or " — выключено"),key=="notes")
+        notify(translate(label)..translate(options[key] and " — включено" or " — выключено"),key=="notes")
     end
     b=button(page,0,y,275,label,actions[key])
     buttons[key]=button(page,280,y,100,"[NONE]",function() binding=key refreshHud() end)
     buttons[key].TextScaled=true
     make("UITextSizeConstraint",buttons[key],{MaxTextSize=13})
+    drawSwitches[key]=draw
     draw()
     return b
 end
@@ -271,7 +340,7 @@ local function updateAimSettings()
     for mode,b in pairs(modeButtons) do
         b.BackgroundColor3=mode==aimMode and purple or panel
     end
-    radiusText.Text="Радиус круга   "..fovRadius.." px"
+    radiusText.Text=translate("Радиус круга").."   "..fovRadius.." px"
 end
 for i,mode in ipairs({"Normal","Aggressive","FOV"}) do
     local label=({Normal="Обычный",Aggressive="Агрессивный",FOV="FOV"})[mode]
@@ -323,7 +392,7 @@ switch(pages.Visual,144,"arrows","Arrows   /   Стрелки у прицела"
 box("TextLabel",pages.Visual,0,196,380,60,"Target ESP · Уголки краснеют при потере HP.\nArrows · Зелёные стрелки для игроков из Friends.")
 local fp=pages.Friends
 local field=box("TextBox",fp,0,0,275,42,"",panel)
-field.PlaceholderText="Введите ник игрока..."
+localize(field,"PlaceholderText","Введите ник игрока...")
 field.PlaceholderColor3=muted
 field.ClearTextOnFocus=false
 make("UIStroke",field,{Color=purple,Transparency=.6,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
@@ -338,7 +407,7 @@ local list=box("ScrollingFrame",fp,0,108,380,177)
 list.CanvasSize=px(0,0)
 list.AutomaticCanvasSize=Enum.AutomaticSize.Y
 list.ScrollBarThickness=4
-list.ScrollBarImageColor3=purple
+applyAccent(list,"ScrollBarImageColor3")
 make("UIListLayout",list,{Padding=UDim.new(0,8)})
 local addButton
 local busy=false
@@ -346,22 +415,22 @@ local function add()
     if busy then return end
     local name=field.Text:match("^%s*@?([%w_]+)%s*$")
     info.TextColor3=red
-    if not name then info.Text="Введи ник аккаунта" return end
+    if not name then localize(info,"Text","Введи ник аккаунта") return end
     busy=true
     addButton.Text="..."
     info.TextColor3=muted
-    info.Text="Поиск…"
+    localize(info,"Text","Поиск…")
     local ok,id=pcall(function() return Players:GetUserIdFromNameAsync(name) end)
     busy=false
     addButton.Text="+ Add"
     info.TextColor3=red
-    if not ok then info.Text="Не удалось найти игрока" return end
-    if id==me.UserId or friends[id] then info.Text="Уже исключён" return end
+    if not ok then localize(info,"Text","Не удалось найти игрока") return end
+    if id==me.UserId or friends[id] then localize(info,"Text","Уже исключён") return end
     friends[id]=true
     field.Text=""
     recount()
     local green=rgb(85,230,160)
-    info.Text="Игрок добавлен в друзья!"
+    localize(info,"Text","Игрок добавлен в друзья!")
     info.TextColor3=green
     local row=box("Frame",list,0,0,371,54,nil,panel)
     local avatar=box("ImageLabel",row,8,8,38,38,nil,side)
@@ -376,7 +445,9 @@ local function add()
         row:Destroy()
         recount()
         info.TextColor3=red
-        info.Text="Удалён @"..name
+        localize(info,"Text","Удалён @")
+        localized[info].suffix=name
+        info.Text=info.Text..name
     end)
     remove.Size=px(76,30)
     remove.TextSize=12
@@ -384,7 +455,7 @@ local function add()
     remove.BackgroundColor3=rgb(65,29,45)
 end
 addButton=button(fp,285,0,95,"+ Add",add)
-addButton.BackgroundColor3=purple
+applyAccent(addButton,"BackgroundColor3")
 addButton.Size=px(95,42)
 field.FocusLost:Connect(function(enter) if enter then add() end end)
 
@@ -597,7 +668,7 @@ Run:BindToRenderStep("VioletTargetHud",Enum.RenderPriority.Last.Value+2,function
     local max=humanoid and humanoid.MaxHealth or 100
     local hp=humanoid and humanoid.Health or (main.Visible and 100 or 0)
     local ratio=math.clamp(hp/math.max(max,1),0,1)
-    targetName.Text=(main.Visible and "Пример · " or "@")..selected.Name
+    targetName.Text=(main.Visible and translate("Пример · ") or "@")..selected.Name
     targetHealth.Text=string.format("%d / %d HP",math.ceil(hp),math.ceil(max))
     healthFill.Size=UDim2.new(ratio,0,1,0)
     healthFill.BackgroundColor3=red:Lerp(rgb(85,230,160),ratio)
@@ -685,25 +756,89 @@ Run:BindToRenderStep("VioletAim",Enum.RenderPriority.Last.Value+1,function(dt)
 end)
 switch(pages.Movement,0,"spider","Spider")
 switch(pages.Movement,48,"doubleJump","Double Jump")
-box("TextLabel",pages.Movement,0,100,380,66,
+switch(pages.Movement,96,"speed","Speed Legit")
+box("TextLabel",pages.Movement,0,145,380,66,
     "Spider · Назначь кнопку и держи её у стены.\nDouble Jump · Нажми пробел ещё раз в воздухе.")
+box("TextLabel",pages.Movement,0,214,380,34,"Скорость +2,5")
+
+do
+    local settings = pages.Settings
+    box("TextLabel",settings,0,0,380,35,"Цвет темы")
+    local palette = {
+        rgb(155,95,255), rgb(73,154,255), rgb(61,205,151),
+        rgb(239,110,167), rgb(255,169,74)
+    }
+    local themeRings, languageButtons = {}, {}
+
+    local function refreshSettings()
+        for index,color in ipairs(palette) do
+            themeRings[index].Transparency = purple == color and 0 or .8
+        end
+        for code,control in pairs(languageButtons) do
+            control.BackgroundColor3 = code == language and purple or panel
+        end
+    end
+
+    for index,color in ipairs(palette) do
+        local swatch = button(settings,49+(index-1)*59,44,42,"",function()
+            purple = color
+            for object,property in pairs(accentProperties) do object[property] = purple end
+            selectTab(selectedTab)
+            for _,draw in pairs(drawSwitches) do draw() end
+            updateAimSettings()
+            refreshSettings()
+        end)
+        swatch.Size = px(42,42)
+        swatch.AutoButtonColor = false
+        swatch.BackgroundColor3 = color
+        swatch.UICorner.CornerRadius = UDim.new(1,0)
+        themeRings[index] = make("UIStroke",swatch,{
+            Color=white, Thickness=2, ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+        })
+    end
+
+    box("TextLabel",settings,0,112,380,35,"Язык меню")
+    for index,choice in ipairs({{"ru","🇷🇺 Русский"},{"en","🇬🇧 English"}}) do
+        local code,label = choice[1],choice[2]
+        languageButtons[code] = button(settings,23+(index-1)*174,155,160,label,function()
+            language = code
+            for object,entry in pairs(localized) do
+                object[entry.property] = translate(entry.source)..(entry.suffix or "")
+            end
+            for _,draw in pairs(drawSwitches) do draw() end
+            updateAimSettings()
+            refreshSettings()
+        end)
+    end
+    refreshSettings()
+end
 
 local movementInput
 do
     local CLIMB_SPEED = 22
     local WALL_REACH = 3.5
     local DOUBLE_JUMP_SPEED = 50
+    local SPEED_BONUS = 2.5
     local spiderHeld, jumped, usedDoubleJump = nil, false, false
     local humanoid, root, stateConnection
+    local baseWalkSpeed, boostedWalkSpeed
     local wallRay = RaycastParams.new()
     wallRay.FilterType = Enum.RaycastFilterType.Exclude
     wallRay.RespectCanCollide = true
+
+    local function restoreWalkSpeed()
+        if humanoid and boostedWalkSpeed and humanoid.WalkSpeed == boostedWalkSpeed then
+            humanoid.WalkSpeed = baseWalkSpeed
+        end
+        baseWalkSpeed, boostedWalkSpeed = nil, nil
+    end
 
     local function attachCharacter(character)
         local newHumanoid = character:WaitForChild("Humanoid")
         local newRoot = character:WaitForChild("HumanoidRootPart")
         if character ~= me.Character then return end
         if stateConnection then stateConnection:Disconnect() end
+        restoreWalkSpeed()
         humanoid, root = newHumanoid, newRoot
         spiderHeld, jumped, usedDoubleJump = nil, false, false
         wallRay.FilterDescendantsInstances = {character}
@@ -746,6 +881,15 @@ do
     end)
     Input.WindowFocusReleased:Connect(function() spiderHeld = nil end)
     Run.PreSimulation:Connect(function()
+        if options.speed and canMove() then
+            if humanoid.WalkSpeed ~= boostedWalkSpeed then
+                baseWalkSpeed = humanoid.WalkSpeed
+                boostedWalkSpeed = baseWalkSpeed > 0 and baseWalkSpeed+SPEED_BONUS or baseWalkSpeed
+                humanoid.WalkSpeed = boostedWalkSpeed
+            end
+        elseif boostedWalkSpeed then
+            restoreWalkSpeed()
+        end
         if not spiderHeld or not options.spider or main.Visible or not canMove() then return end
         local look = root.CFrame.LookVector
         local forward = Vector3.new(look.X, 0, look.Z)
@@ -768,12 +912,12 @@ Input.InputBegan:Connect(function(i,processed)
             return
         end
         if code==Enum.KeyCode.Unknown or code==Enum.KeyCode.RightShift then return end
-        if code==Enum.KeyCode.Space then notify("Пробел используется для прыжка",true) return end
+        if code==Enum.KeyCode.Space then notify(translate("Пробел используется для прыжка"),true) return end
         if code==Enum.KeyCode.Escape or code==Enum.KeyCode.Backspace then
             binds[binding]=nil
         else
             for key,b in pairs(binds) do
-                if b==code and key~=binding then notify("Занято: "..names[key],true) return end
+                if b==code and key~=binding then notify(translate("Занято: ")..translate(names[key]),true) return end
             end
             binds[binding]=code
         end
