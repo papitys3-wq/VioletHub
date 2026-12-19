@@ -449,6 +449,7 @@ centerDot.Position=UDim2.fromScale(.5,.5)
 switch(pages.Visual,0,"glow","Red Glow")
 switch(pages.Visual,48,"esp","ESP   /   Ник · HP · Дистанция")
 switch(pages.Visual,144,"arrows","Arrows   /   Стрелки у прицела")
+switch(pages.Visual,192,"jumpCircle","Jump Circle")
 local fp=pages.Friends
 local field=box("TextBox",fp,0,0,275,42,"",panel)
 localize(field,"PlaceholderText","Введите ник игрока...")
@@ -582,7 +583,7 @@ local bars={}
 local targetStyle = "square"
 local targetEspButton = switch(pages.Visual,96,"targetEsp","Target ESP")
 do
-    local stylePicker = box("Frame",pages.Visual,0,196,380,56,nil,side)
+    local stylePicker = box("Frame",pages.Visual,0,231,380,54,nil,side)
     stylePicker.Visible = false
     local styleRings = {}
     for index,choice in ipairs({{"square","Квадрат"},{"ghosts","Призраки"}}) do
@@ -918,10 +919,9 @@ switch(pages.Movement,0,"spider","Spider")
 switch(pages.Movement,48,"doubleJump","Double Jump")
 local speedBonus = 5.5
 local speedButton = switch(pages.Movement,96,"speed","Speed Legit")
-switch(pages.Movement,144,"jumpCircle","Jump Circle")
-switch(pages.Movement,192,"sprint","Sprint",nil,nil,"[Shift]")
+switch(pages.Movement,144,"sprint","Sprint",nil,nil,"[Shift]")
 do
-    local speedPopup = box("Frame",pages.Movement,0,231,380,51,nil,side)
+    local speedPopup = box("Frame",pages.Movement,0,192,380,51,nil,side)
     speedPopup.Visible = false
     local choices = {}
     local function drawSpeedChoices()
