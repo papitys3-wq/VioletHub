@@ -127,12 +127,12 @@ local function selectTab(name)
             TextColor3=page.Visible and white or muted})
     end
 end
-for i,name in ipairs({"Combat","Visual","Friends","HUD"}) do
+for i,name in ipairs({"Combat","Visual","Friends","HUD","Movement"}) do
     local page=box("Frame",main,190,65,380,285)
     pages[name]=page
-    local tab=button(sidebar,14,118+(i-1)*49,142,name,function() selectTab(name) end)
+    local tab=button(sidebar,14,118+(i-1)*38,142,name,function() selectTab(name) end)
     tabs[name]=tab
-    tab.Size=px(142,41)
+    tab.Size=px(142,34)
     tab.AutoButtonColor=false
     tab.MouseEnter:Connect(function()
         if not page.Visible then animate(tab,{BackgroundColor3=panel,TextColor3=white}) end
@@ -221,7 +221,7 @@ local function refreshHud()
     active.Visible=options.list
     alertsHandle.Visible=main.Visible and options.notes
     local lines={}
-    for _,k in ipairs({"aim","esp","glow","targetEsp"}) do
+    for _,k in ipairs({"aim","esp","glow","targetEsp","spider","doubleJump"}) do
         if options[k] then table.insert(lines,names[k]..(binds[k] and " ["..binds[k].Name.."]" or "")) end
     end
     active.Text=#lines==0 and main.Visible and "Активные функции · перетащи" or table.concat(lines,"\n")
@@ -621,17 +621,92 @@ Run:BindToRenderStep("VioletAim",Enum.RenderPriority.Last.Value+1,function(dt)
         cam.CFrame=mode=="Normal" and cam.CFrame:Lerp(desired,1-math.exp(-15*dt)) or desired
     end
 end)
+switch(pages.Movement,0,"spider","Spider")
+switch(pages.Movement,48,"doubleJump","Double Jump")
+box("TextLabel",pages.Movement,0,100,380,66,
+    "Spider · Назначь кнопку и держи её у стены.\nDouble Jump · Нажми пробел ещё раз в воздухе.")
+
+local movementInput
+do
+    local CLIMB_SPEED = 22
+    local WALL_REACH = 3.5
+    local DOUBLE_JUMP_SPEED = 50
+    local spiderHeld, jumped, usedDoubleJump = nil, false, false
+    local humanoid, root, stateConnection
+    local wallRay = RaycastParams.new()
+    wallRay.FilterType = Enum.RaycastFilterType.Exclude
+    wallRay.RespectCanCollide = true
+
+    local function attachCharacter(character)
+        local newHumanoid = character:WaitForChild("Humanoid")
+        local newRoot = character:WaitForChild("HumanoidRootPart")
+        if character ~= me.Character then return end
+        if stateConnection then stateConnection:Disconnect() end
+        humanoid, root = newHumanoid, newRoot
+        spiderHeld, jumped, usedDoubleJump = nil, false, false
+        wallRay.FilterDescendantsInstances = {character}
+        stateConnection = humanoid.StateChanged:Connect(function(_, state)
+            if state == Enum.HumanoidStateType.Jumping then
+                jumped = true
+            elseif state == Enum.HumanoidStateType.Landed
+                or state == Enum.HumanoidStateType.Running
+                or state == Enum.HumanoidStateType.Swimming
+                or state == Enum.HumanoidStateType.Climbing
+                or state == Enum.HumanoidStateType.Seated then
+                jumped, usedDoubleJump = false, false
+            end
+        end)
+    end
+    me.CharacterAdded:Connect(attachCharacter)
+    if me.Character then task.spawn(attachCharacter, me.Character) end
+
+    local function canMove()
+        return root and root.Parent == me.Character and humanoid.Health > 0 and not humanoid.Sit
+    end
+
+    movementInput = function(input)
+        local code = mouseButtons[input.UserInputType] and input.UserInputType or input.KeyCode
+        if options.spider and code == binds.spider then
+            spiderHeld = input
+            return true
+        end
+        if code == Enum.KeyCode.Space and options.doubleJump and canMove()
+            and jumped and not usedDoubleJump and humanoid.FloorMaterial == Enum.Material.Air then
+            usedDoubleJump = true
+            local velocity = root.AssemblyLinearVelocity
+            root.AssemblyLinearVelocity = Vector3.new(velocity.X, DOUBLE_JUMP_SPEED, velocity.Z)
+            return true
+        end
+    end
+
+    Input.InputEnded:Connect(function(input)
+        if input == spiderHeld then spiderHeld = nil end
+    end)
+    Input.WindowFocusReleased:Connect(function() spiderHeld = nil end)
+    Run.PreSimulation:Connect(function()
+        if not spiderHeld or not options.spider or main.Visible or not canMove() then return end
+        local look = root.CFrame.LookVector
+        local forward = Vector3.new(look.X, 0, look.Z)
+        if forward.Magnitude < 0.01 then return end
+        local hit = workspace:Raycast(root.Position, forward.Unit * WALL_REACH, wallRay)
+        if not hit or math.abs(hit.Normal.Y) > 0.25 then return end
+        local push = Vector3.new(-hit.Normal.X, 0, -hit.Normal.Z).Unit * 4
+        root.AssemblyLinearVelocity = Vector3.new(push.X, CLIMB_SPEED, push.Z)
+    end)
+end
+
 Input.InputBegan:Connect(function(i,processed)
     if binding then
         local code
         if i.UserInputType==Enum.UserInputType.Keyboard then
             code=i.KeyCode
-        elseif binding=="aimHold" and mouseButtons[i.UserInputType] then
+        elseif (binding=="aimHold" or binding=="spider") and mouseButtons[i.UserInputType] then
             code=i.UserInputType
         else
             return
         end
         if code==Enum.KeyCode.Unknown or code==Enum.KeyCode.RightShift then return end
+        if code==Enum.KeyCode.Space then notify("Пробел используется для прыжка",true) return end
         if code==Enum.KeyCode.Escape or code==Enum.KeyCode.Backspace then
             binds[binding]=nil
         else
@@ -645,8 +720,9 @@ Input.InputBegan:Connect(function(i,processed)
         return
     end
     if not processed and not Input:GetFocusedTextBox() then
+        if not main.Visible and movementInput(i) then return end
         for key,b in pairs(binds) do
-            if actions[key] and b==i.KeyCode then actions[key]() return end
+            if key~="spider" and actions[key] and b==i.KeyCode then actions[key]() return end
         end
     end
     if i.KeyCode==Enum.KeyCode.RightShift then
