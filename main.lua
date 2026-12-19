@@ -143,7 +143,7 @@ do
         local position=main.AbsolutePosition-gui.AbsolutePosition
         local scaleFactor=main.AbsoluteSize.X/590
         garlandScale.Scale=scaleFactor
-        garland.Position=px(position.X,math.max(0,position.Y-24*scaleFactor))
+        garland.Position=px(position.X,math.max(0,position.Y-29*scaleFactor))
         garland.Visible=main.Visible
     end
     for _,property in ipairs({"AbsolutePosition","AbsoluteSize","Visible"}) do
@@ -154,7 +154,7 @@ do
     local colors={rgb(255,114,144),rgb(255,210,125),rgb(117,229,182),rgb(139,174,255)}
     local function cablePoint(index)
         local sag=math.sin(math.pi*(index%12)/12)
-        return Vector2.new(20+550*index/48,5+13*sag)
+        return Vector2.new(16+558*index/48,5+17*sag)
     end
     for index=1,48 do
         local from,to=cablePoint(index-1),cablePoint(index)
@@ -169,21 +169,64 @@ do
     for index=1,24 do
         local point=cablePoint(index*2-1)
         local color=colors[(index-1)%#colors+1]
-        local halo=box("Frame",garland,0,0,18,18,nil,color)
+        local halo=box("Frame",garland,0,0,22,22,nil,color)
         halo.AnchorPoint=Vector2.new(.5,.5)
         halo.Position=px(point.X,point.Y+5)
         halo.BackgroundTransparency=.83
         halo.ZIndex=6
-        local bulb=box("Frame",halo,0,0,7,10,nil,color)
+        local bulb=box("Frame",halo,0,0,9,12,nil,color)
         bulb.AnchorPoint=Vector2.new(.5,.5)
         bulb.Position=UDim2.fromScale(.5,.5)
-        bulb.BackgroundTransparency=.28
         bulb.ZIndex=7
-        local pulse=TweenInfo.new(1.3+(index%5)*.24,Enum.EasingStyle.Sine,
-            Enum.EasingDirection.InOut,-1,true,(index%7)*.09)
-        tweens:Create(halo,pulse,{BackgroundTransparency=.64}):Play()
-        tweens:Create(bulb,pulse,{BackgroundTransparency=.04}):Play()
+        if index%4==0 or index%4==1 then
+            halo.BackgroundTransparency=.74
+            bulb.BackgroundTransparency=.08
+        else
+            bulb.BackgroundTransparency=.96
+            local speed=.22+(index%5)*.13
+            local pause=.35+(index%7)*.26
+            local blink=TweenInfo.new(speed,Enum.EasingStyle.Sine,
+                Enum.EasingDirection.InOut,-1,true,pause)
+            tweens:Create(halo,blink,{BackgroundTransparency=.58}):Play()
+            tweens:Create(bulb,blink,{BackgroundTransparency=.03}):Play()
+        end
     end
+end
+do
+    local snow=make("Frame",main,{
+        Name="Snow", Size=UDim2.fromScale(1,1), BackgroundTransparency=1, ZIndex=4,
+    })
+    local random=Random.new()
+    local flakes={}
+    for index=1,28 do
+        local size=random:NextNumber(2,4.5)
+        local dot=box("Frame",snow,0,0,size,size,nil,white)
+        dot.AnchorPoint=Vector2.new(.5,.5)
+        dot.UICorner.CornerRadius=UDim.new(1,0)
+        dot.BackgroundTransparency=1
+        dot.ZIndex=4
+        flakes[index]={
+            dot=dot, x=random:NextNumber(10,580), y=random:NextNumber(-30,370),
+            speed=random:NextNumber(16,35), phase=random:NextNumber(0,math.pi*2),
+        }
+    end
+    local animation=Run.RenderStepped:Connect(function(dt)
+        if not main.Visible then return end
+        dt=math.min(dt,.1)
+        for _,flake in ipairs(flakes) do
+            flake.y=flake.y+flake.speed*dt
+            flake.phase=flake.phase+dt
+            if flake.y>=370 then
+                flake.y=random:NextNumber(-45,-8)
+                flake.x=random:NextNumber(10,580)
+            end
+            flake.dot.Position=px(flake.x+6*math.sin(flake.phase),flake.y)
+            local fadeIn=math.clamp(flake.y/22,0,1)
+            local fadeOut=math.clamp((370-flake.y)/64,0,1)
+            flake.dot.BackgroundTransparency=1-.4*fadeIn*fadeOut
+        end
+    end)
+    snow.Destroying:Connect(function() animation:Disconnect() end)
 end
 local scale = make("UIScale",main,{})
 local function resize()
